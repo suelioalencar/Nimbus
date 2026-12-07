@@ -5,7 +5,7 @@ using PearUI.OpenPixel;
 namespace PearUI.MenuBar;
 
 /// <summary>
-/// The Dynamic Island is part of the bar: a notch centred in it, as tall as the bar. Only the primary display's bar has one. The bar is
+/// The Dynamic Island is part of the bar: a notch centred in it, as tall as the bar. The bar is
 /// closed and rebuilt freely, so the island's state lives in singleton services; each bar just creates a view and drops it again.
 /// </summary>
 public partial class MenuBarWindow
@@ -21,7 +21,7 @@ public partial class MenuBarWindow
     public void RefreshIsland()
     {
         var s = SettingsStore.Current;
-        bool want = _screen.Primary && s.DynamicIslandEnabled && s.OpenPixelHubEnabled && App.Instance != null;
+        bool want = s.DynamicIslandEnabled && s.OpenPixelHubEnabled && App.Instance != null;
         if (want && _island == null)
         {
             _island = new DynamicIslandView();
