@@ -342,6 +342,7 @@ public static class WindowAnimator
     /// <summary>A picture of the window's visible area, or null when it can't be taken.</summary>
     private static BitmapSource Capture(IntPtr hwnd, Win32.RECT frame)
     {
+        if (Nimbus.WindowControls.WindowHookInjector.IsExcludedWindow(hwnd)) return null;   // CAD apps flicker when made to redraw into our DC
         if (!GetWindowRectNative(hwnd, out var wr) || wr.Width <= 0 || wr.Height <= 0) return null;
         using var bmp = new Bitmap(wr.Width, wr.Height, PixelFormat.Format32bppRgb);
         using (var g = Graphics.FromImage(bmp))
