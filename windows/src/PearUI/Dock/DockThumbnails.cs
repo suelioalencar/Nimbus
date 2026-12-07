@@ -15,7 +15,8 @@ namespace PearUI.Dock;
 /// </summary>
 public partial class DockWindow
 {
-    private const double TileAspect = 1.6;
+    // Wide on a bottom Dock (like the reference); taller than wide on a side Dock so tiles grow along it.
+    private double TileAspect => IsVertical ? 0.75 : 1.6;
     private const int MaxTiles = 12;
     private const double TileRadius = 6;
     private static readonly TimeSpan CaptureEvery = TimeSpan.FromSeconds(2);
@@ -138,6 +139,7 @@ public partial class DockWindow
             thumb.Source = e.Image;
             fallback.Visibility = Visibility.Collapsed;
         }
+        else badge.Visibility = Visibility.Collapsed;   // the large centred icon already says which app it is
     }
 
     /// <summary>Sizes the parts of a tile for its slot; called every layout pass, so it only touches what changed.</summary>
@@ -148,12 +150,13 @@ public partial class DockWindow
         v.LastW = w;
         v.LastH = h;
         v.Card.Clip = new RectangleGeometry(new Rect(0, 0, Math.Max(1, w), Math.Max(1, h)), TileRadius, TileRadius);
-        double badge = Math.Round(h * 0.5, 1);
+        double side = Math.Min(w, h);
+        double badge = Math.Round(side * 0.58, 1);
         v.Badge.Width = badge;
         v.Badge.Height = badge;
-        double over = Math.Round(badge * 0.15, 1);
+        double over = Math.Round(badge * 0.08, 1);
         v.Badge.Margin = new Thickness(0, 0, -over, -over);
-        v.Fallback.Width = v.Fallback.Height = Math.Round(h * 0.45, 1);
+        v.Fallback.Width = v.Fallback.Height = Math.Round(side * 0.72, 1);   // no picture yet (minimised): the app icon, large
     }
 
     private void ApplyTileState(Item it)
@@ -223,7 +226,8 @@ public partial class DockWindow
 
         double scale = _scale > 0 ? _scale : 1;
         int th = (int)Math.Clamp(Math.Round(Math.Max(IconSize * 2, MagSize) * scale), 64, 400);   // about 2x the tile's pixels
-        int tw = (int)Math.Round(th * TileAspect);
+        double aspect = TileAspect;
+        int tw = (int)Math.Round(th * aspect);
         var now = DateTime.UtcNow;
         var ui = Dispatcher;
 
@@ -244,7 +248,7 @@ public partial class DockWindow
                 try
                 {
                     await CaptureGate.WaitAsync().ConfigureAwait(false);
-                    try { picture = WindowThumbCapture.Capture(hwnd, tw, th, TileAspect); }
+                    try { picture = WindowThumbCapture.Capture(hwnd, tw, th, aspect); }
                     finally { CaptureGate.Release(); }
                 }
                 catch { /* no picture this time */ }
@@ -264,6 +268,7 @@ public partial class DockWindow
         {
             v.Image.Source = picture;
             if (v.Fallback != null) v.Fallback.Visibility = Visibility.Collapsed;
+            if (v.Badge != null) v.Badge.Visibility = Visibility.Visible;
         }
     }
 }

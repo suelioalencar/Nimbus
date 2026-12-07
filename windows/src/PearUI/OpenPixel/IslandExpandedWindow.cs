@@ -72,14 +72,14 @@ public sealed class IslandExpandedWindow : OverlayWindow
     public const double ExpH = 196;
     private const double SlackX = 30;
     private const double SlackY = 26;
-    private const double ExpRadius = 26;
+    private const double ExpRadius = 32;
     private const double LeaveDelaySec = 1.0;
 
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
 
     public static readonly DependencyProperty BottomRadiusProperty = DependencyProperty.Register(
         nameof(BottomRadius), typeof(double), typeof(IslandExpandedWindow),
-        new PropertyMetadata(13.0, (d, e) => ((IslandExpandedWindow)d)._shape.CornerRadius = new CornerRadius(0, 0, (double)e.NewValue, (double)e.NewValue)));
+        new PropertyMetadata(13.0, (d, e) => ((IslandExpandedWindow)d)._shape.CornerRadius = new CornerRadius((double)e.NewValue)));
 
     public double BottomRadius { get => (double)GetValue(BottomRadiusProperty); set => SetValue(BottomRadiusProperty, value); }
 
@@ -177,7 +177,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
         _shape = new Border
         {
             Background = IslandUi.ObsidianFill,
-            CornerRadius = new CornerRadius(0, 0, 13, 13),
+            CornerRadius = new CornerRadius(13),
             ClipToBounds = true,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
@@ -211,9 +211,26 @@ public sealed class IslandExpandedWindow : OverlayWindow
         var right = IslandShape.MakeShoulder(false);
         Grid.SetColumn(_shape, 1);
         Grid.SetColumn(right, 2);
-        host.Children.Add(left);
-        host.Children.Add(_shape);
-        host.Children.Add(right);
+        host.Children.Add(_shape);   // an island: it floats, no shoulders joining it to the bar
+        host.Margin = new Thickness(0, 0, 0, 14);
+        host.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.45, Color = Colors.Black };
+
+        // Drag down anywhere on the open island = next column.
+        Point? swipeFrom = null;
+        _shape.PreviewMouseLeftButtonDown += (_, e) => swipeFrom = e.GetPosition(_shape);
+        _shape.PreviewMouseLeftButtonUp += (_, _) => swipeFrom = null;
+        _shape.PreviewMouseMove += (_, e) =>
+        {
+            if (swipeFrom is not Point from) return;
+            if (e.LeftButton != MouseButtonState.Pressed) { swipeFrom = null; return; }
+            var pos = e.GetPosition(_shape);
+            if (pos.Y - from.Y < 28) return;
+            swipeFrom = pos;
+            DynamicIslandView.ManualLockUntil = DateTime.UtcNow.AddSeconds(30);
+            int total = Enum.GetValues<PillMode>().Length;
+            SwitchTo((PillMode)(((int)_mode + 1) % total), null);
+            e.Handled = true;
+        };
         Content = new Grid { Children = { host } };
 
         _poll = new DispatcherTimer(TimeSpan.FromMilliseconds(40), DispatcherPriority.Normal, OnPoll, Dispatcher);
@@ -257,10 +274,10 @@ public sealed class IslandExpandedWindow : OverlayWindow
         _body.RowDefinitions[0].Height = new GridLength(Math.Max(22, _notchH));
         _shape.Width = _notchW;
         _shape.Height = _notchH;
-        BottomRadius = 13;
+        BottomRadius = _notchH / 2;
 
-        double winW = ExpW + 2 * IslandShape.Shoulder + 2 * SlackX;
-        double winH = ExpH + SlackY;
+        double winW = ExpW + 2 * SlackX + 40;
+        double winH = ExpH + SlackY + 30;
         int winWpx = (int)Math.Ceiling(winW * s);
         int winHpx = (int)Math.Ceiling(winH * s);
         int x = left + wPx / 2 - winWpx / 2;
@@ -304,7 +321,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
         var smooth = new CubicEase { EasingMode = EasingMode.EaseOut };
         _shape.BeginAnimation(WidthProperty, new DoubleAnimation(_notchW, ExpW, TimeSpan.FromMilliseconds(340)) { EasingFunction = smooth });
         _shape.BeginAnimation(HeightProperty, new DoubleAnimation(_notchH, ExpH, TimeSpan.FromMilliseconds(380)) { EasingFunction = back });
-        BeginAnimation(BottomRadiusProperty, new DoubleAnimation(13, ExpRadius, TimeSpan.FromMilliseconds(340)) { EasingFunction = smooth });
+        BeginAnimation(BottomRadiusProperty, new DoubleAnimation(_notchH / 2, ExpRadius, TimeSpan.FromMilliseconds(340)) { EasingFunction = smooth });
         _body.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { BeginTime = TimeSpan.FromMilliseconds(130) });
     }
 
@@ -325,7 +342,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
         };
         _shape.BeginAnimation(WidthProperty, wAnim);
         _shape.BeginAnimation(HeightProperty, new DoubleAnimation(_shape.ActualHeight, _notchH, TimeSpan.FromMilliseconds(260)) { BeginTime = TimeSpan.FromMilliseconds(60), EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-        BeginAnimation(BottomRadiusProperty, new DoubleAnimation(BottomRadius, 13, TimeSpan.FromMilliseconds(260)) { BeginTime = TimeSpan.FromMilliseconds(60), EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
+        BeginAnimation(BottomRadiusProperty, new DoubleAnimation(BottomRadius, _notchH / 2, TimeSpan.FromMilliseconds(260)) { BeginTime = TimeSpan.FromMilliseconds(60), EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
     }
 
     private void ExtendAuto(double sec)
