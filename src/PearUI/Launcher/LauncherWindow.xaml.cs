@@ -46,6 +46,8 @@ public partial class LauncherWindow : Shell.OverlayWindow
     }
 
     private readonly ObservableCollection<SearchResult> _results = new();
+    private readonly Dictionary<string, ImageSource> _iconCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Queue<string> _iconCacheOrder = new();
     private readonly DispatcherTimer _fileDebounce = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private readonly DispatcherTimer _previewDebounce = new() { Interval = TimeSpan.FromMilliseconds(70) };
     private readonly DispatcherTimer _indexPoll = new() { Interval = TimeSpan.FromMilliseconds(400) };
@@ -56,6 +58,8 @@ public partial class LauncherWindow : Shell.OverlayWindow
     private bool _contextMenuOpen;
     private bool _isDraggingOut;
     private bool _didDrag;
+    private bool _suppressSelection;
+    private string _lastPreviewPath;
     private Point _dragOrigin;
     private SearchResult _dragItem;
     private Forms.Screen _activeScreen;
@@ -162,6 +166,7 @@ public partial class LauncherWindow : Shell.OverlayWindow
         _previewDebounce.Stop();
         _indexPoll.Stop();
         _fileCts?.Cancel();
+        _lastPreviewPath = null;
         PreviewPane.Clear();
         Hide();
     }
@@ -210,7 +215,10 @@ public partial class LauncherWindow : Shell.OverlayWindow
 
         if (string.IsNullOrWhiteSpace(q))
         {
+            _suppressSelection = true;
             _results.Clear();
+            _suppressSelection = false;
+            _lastPreviewPath = null;
             UpdateResultChrome();
             PreviewPane.Clear();
             UpdateIndexStatus();
@@ -247,11 +255,116 @@ public partial class LauncherWindow : Shell.OverlayWindow
         UpdateIndexStatus();
     }
 
+    private int CurrentIconPixels()
+    {
+        double dipSize = ItemIconSize;
+        return dipSize >= 64 ? 256 : dipSize >= 32 ? 128 : ShellIcons.PixelsFor(dipSize);
+    }
+
+    private void CacheIcon(string key, ImageSource img)
+    {
+        if (img == null) return;
+        if (_iconCache.ContainsKey(key))
+        {
+            _iconCache[key] = img;
+            return;
+        }
+        if (_iconCache.Count >= 500)
+        {
+            int toRemove = _iconCache.Count / 2;
+            while (toRemove > 0 && _iconCacheOrder.Count > 0)
+            {
+                if (_iconCache.Remove(_iconCacheOrder.Dequeue()))
+                    toRemove--;
+            }
+        }
+        _iconCache[key] = img;
+        _iconCacheOrder.Enqueue(key);
+    }
+
+    private bool TryApplyCachedIcon(SearchResult r, int reqPx)
+    {
+        if (r == null || string.IsNullOrEmpty(r.IconSource)) return false;
+        if (r.Icon != null && r.LoadedIconPixels >= reqPx) return true;
+        if (_iconCache.TryGetValue($"{reqPx}|{r.IconSource}", out var cached) && cached != null)
+        {
+            r.LoadedIconPixels = reqPx;
+            r.Icon = cached;
+            return true;
+        }
+        return false;
+    }
+
+    private void ApplyLoadedIcon(SearchResult item, int reqPx, ImageSource img)
+    {
+        if (img == null) return;
+        if (!string.IsNullOrEmpty(item.IconSource))
+            CacheIcon($"{reqPx}|{item.IconSource}", img);
+        item.LoadedIconPixels = reqPx;
+        item.Icon = img;
+    }
+
     private void ReplaceResults(List<SearchResult> items)
     {
-        _results.Clear();
-        foreach (var r in items) _results.Add(r);
-        if (_results.Count > 0) Results.SelectedIndex = 0;
+        int reqPx = CurrentIconPixels();
+        foreach (var r in items)
+            TryApplyCachedIcon(r, reqPx);
+
+        if (items.Count == 0)
+        {
+            _suppressSelection = true;
+            _results.Clear();
+            _suppressSelection = false;
+            return;
+        }
+
+        _suppressSelection = true;
+        try
+        {
+            string prevPath = (Results.SelectedItem as SearchResult)?.FullPath;
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                var incoming = items[i];
+                if (i < _results.Count)
+                {
+                    var existing = _results[i];
+                    if (!string.IsNullOrEmpty(existing.FullPath) &&
+                        string.Equals(existing.FullPath, incoming.FullPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Keep existing SearchResult in place to avoid container rebuild and thumbnail flicker.
+                        continue;
+                    }
+                    _results[i] = incoming;
+                }
+                else
+                {
+                    _results.Add(incoming);
+                }
+            }
+
+            while (_results.Count > items.Count)
+                _results.RemoveAt(_results.Count - 1);
+
+            int targetIdx = 0;
+            if (!string.IsNullOrEmpty(prevPath))
+            {
+                int limit = Math.Min(3, _results.Count);
+                for (int i = 0; i < limit; i++)
+                {
+                    if (string.Equals(_results[i].FullPath, prevPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        targetIdx = i;
+                        break;
+                    }
+                }
+            }
+            Results.SelectedIndex = targetIdx;
+        }
+        finally
+        {
+            _suppressSelection = false;
+        }
     }
 
     private void UpdateResultChrome()
@@ -260,55 +373,50 @@ public partial class LauncherWindow : Shell.OverlayWindow
         BodyGrid.Visibility = Divider.Visibility = Footer.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         ZoomPanel.Visibility = any && _results.Any(r => r.IsFileResult) ? Visibility.Visible : Visibility.Collapsed;
         if (any && Results.SelectedIndex < 0) Results.SelectedIndex = 0;
-        UpdateWindowGeometry(centerOnScreen: false);
+
+        bool wasPreview = PreviewColumn.Visibility == Visibility.Visible;
+        bool hasPreview = CanShowPreviewForSelection();
+        if (hasPreview != wasPreview)
+            UpdateWindowGeometry(centerOnScreen: false);
+
         SchedulePreviewSync();
     }
 
     private void LoadIcons(IEnumerable<SearchResult> items)
     {
         double dipSize = ItemIconSize;
-        int reqPx = dipSize >= 64 ? 256 : dipSize >= 32 ? 128 : ShellIcons.PixelsFor(dipSize);
+        int reqPx = CurrentIconPixels();
         bool wantThumb = dipSize >= 32;
         var ui = TaskScheduler.FromCurrentSynchronizationContext();
 
         foreach (var r in items)
         {
             if (string.IsNullOrEmpty(r.IconSource)) continue;
-            if (r.Icon != null && r.LoadedIconPixels >= reqPx) continue;
+            if (TryApplyCachedIcon(r, reqPx)) continue;
 
             var item = r;
             bool useThumb = wantThumb && item.IsFileResult && !item.IsDirectory && ThumbnailExts.Contains(Path.GetExtension(item.IconSource));
 
-            if (useThumb)
+            Task<ImageSource> task = useThumb
+                ? Task.Run(() => ShellIcons.GetPreview(item.IconSource, reqPx) ?? ShellIcons.GetThumbnail(item.IconSource, reqPx))
+                : ShellIcons.GetAsync(item.IconSource, reqPx);
+
+            task.ContinueWith(t =>
             {
-                Task.Run(() => ShellIcons.GetPreview(item.IconSource, reqPx) ?? ShellIcons.GetThumbnail(item.IconSource, reqPx))
-                    .ContinueWith(t =>
-                    {
-                        if (t.Status == TaskStatus.RanToCompletion && t.Result != null)
-                        {
-                            item.LoadedIconPixels = reqPx;
-                            item.Icon = t.Result;
-                        }
-                    }, ui);
-            }
-            else
-            {
-                ShellIcons.GetAsync(item.IconSource, reqPx).ContinueWith(t =>
-                {
-                    if (t.Status == TaskStatus.RanToCompletion && t.Result != null)
-                    {
-                        item.LoadedIconPixels = reqPx;
-                        item.Icon = t.Result;
-                    }
-                }, ui);
-            }
+                if (t.Status == TaskStatus.RanToCompletion && t.Result != null)
+                    ApplyLoadedIcon(item, reqPx, t.Result);
+            }, ui);
         }
     }
 
     // ---------- Preview & Window Geometry ----------
     private void Results_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        UpdateWindowGeometry(centerOnScreen: false);
+        if (_suppressSelection) return;
+        bool wasPreview = PreviewColumn.Visibility == Visibility.Visible;
+        bool hasPreview = CanShowPreviewForSelection();
+        if (hasPreview != wasPreview)
+            UpdateWindowGeometry(centerOnScreen: false);
         SchedulePreviewSync();
     }
 
@@ -317,7 +425,17 @@ public partial class LauncherWindow : Shell.OverlayWindow
         _previewDebounce.Stop();
         if (!CanShowPreviewForSelection())
         {
-            PreviewPane.Clear();
+            if (_lastPreviewPath != null)
+            {
+                _lastPreviewPath = null;
+                PreviewPane.Clear();
+            }
+            return;
+        }
+        if (Results.SelectedItem is SearchResult sel &&
+            string.Equals(_lastPreviewPath, sel.FullPath, StringComparison.OrdinalIgnoreCase) &&
+            PreviewColumn.Visibility == Visibility.Visible)
+        {
             return;
         }
         _previewDebounce.Start();
@@ -327,9 +445,19 @@ public partial class LauncherWindow : Shell.OverlayWindow
     {
         if (!CanShowPreviewForSelection() || Results.SelectedItem is not SearchResult sel)
         {
-            PreviewPane.Clear();
+            if (_lastPreviewPath != null)
+            {
+                _lastPreviewPath = null;
+                PreviewPane.Clear();
+            }
             return;
         }
+        if (string.Equals(_lastPreviewPath, sel.FullPath, StringComparison.OrdinalIgnoreCase) &&
+            PreviewColumn.Visibility == Visibility.Visible)
+        {
+            return;
+        }
+        _lastPreviewPath = sel.FullPath;
         PreviewPane.ShowFile(sel.FullPath);
     }
 
@@ -373,7 +501,11 @@ public partial class LauncherWindow : Shell.OverlayWindow
         UpdatePreviewToggleButton();
         UpdateWindowGeometry(centerOnScreen: false);
         if (SettingsStore.Current.LauncherShowPreview) SyncPreviewToSelection();
-        else PreviewPane.Clear();
+        else
+        {
+            _lastPreviewPath = null;
+            PreviewPane.Clear();
+        }
     }
 
     private void UpdatePreviewToggleButton()

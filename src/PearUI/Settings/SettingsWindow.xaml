@@ -163,7 +163,7 @@
                             <CheckBox x:Name="ShakeToFindCursor" Content="Shake the mouse to find the pointer"/>
                             <TextBlock Style="{StaticResource Hint}" Text="Wiggle the mouse back and forth quickly and the pointer grows so it is easy to spot."/>
                             <Separator/>
-                            <CheckBox x:Name="HideTaskbar" Content="Hide the Windows taskbar while PearUI is running"/>
+                            <CheckBox x:Name="HideTaskbar" Content="Continuously hide the Windows taskbar"/>
                             <TextBlock Style="{StaticResource Hint}" Text="The taskbar comes back automatically when you quit PearUI. The Start menu still opens with the Windows key. Apps that hide to the tray when you close them have no tray icon to click while the taskbar is hidden: open them from the Dock or from Background apps in the menu bar, and Quit from the Dock's right-click menu."/>
                             <Separator/>
                             <Grid Style="{StaticResource Row}">
@@ -470,10 +470,44 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="OPENPIXEL" Style="{StaticResource GroupLabel}"/>
+                    <TextBlock Text="GLINTBAR WIDGETS" Style="{StaticResource GroupLabel}"/>
+                     <Border Style="{StaticResource Card}">
+                         <StackPanel>
+                             <CheckBox x:Name="GlintWidgetsEnabledBox" Content="Show live widgets in the menu bar"/>
+                             <StackPanel IsEnabled="{Binding IsChecked, ElementName=GlintWidgetsEnabledBox}">
+                                 <Separator/>
+                                 <CheckBox x:Name="GlintShowCpuBox" Content="CPU load and live chart"/>
+                                 <CheckBox x:Name="GlintShowRamBox" Content="RAM usage and top apps" Margin="0,4,0,0"/>
+                                 <CheckBox x:Name="GlintShowNetworkBox" Content="Network speed (down / up)" Margin="0,4,0,0"/>
+                                 <CheckBox x:Name="GlintShowWeatherBox" Content="Weather (Open-Meteo)" Margin="0,4,0,0"/>
+                                 <CheckBox x:Name="GlintShowCryptoBox" Content="Crypto prices (BTC / ETH / SOL)" Margin="0,4,0,0"/>
+                                 <CheckBox x:Name="GlintShowCurrencyBox" Content="Currency exchange (USD / BRL / EUR)" Margin="0,4,0,0"/>
+                                 <CheckBox x:Name="GlintShowDayProgressBox" Content="Day and year progress" Margin="0,4,0,0"/>
+                                 <Separator/>
+                                 <Grid Style="{StaticResource Row}">
+                                     <Grid.ColumnDefinitions>
+                                         <ColumnDefinition Width="*"/>
+                                         <ColumnDefinition Width="Auto"/>
+                                     </Grid.ColumnDefinitions>
+                                     <TextBlock Text="Weather city (empty = automatic)" VerticalAlignment="Center"/>
+                                     <TextBox x:Name="GlintWeatherCityBox" Grid.Column="1" Width="180" Padding="6,3" VerticalAlignment="Center"
+                                              Background="{DynamicResource Brush.GlassCard}" Foreground="{DynamicResource Brush.Text}" BorderBrush="{DynamicResource Brush.Separator}"/>
+                                 </Grid>
+                                 <CheckBox x:Name="GlintWeatherFBox" Content="Use Fahrenheit (°F)"/>
+                             </StackPanel>
+                         </StackPanel>
+                     </Border>
+                     <TextBlock Text="OPENPIXEL" Style="{StaticResource GroupLabel}"/>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <CheckBox x:Name="OpenPixelHubEnabledBox" Content="Enable OpenPixel Hub in the menu bar"/>
+                             <Separator/>
+                             <CheckBox x:Name="DynamicIslandEnabledBox" Content="Dynamic Island at the top-centre (swipe down or scroll to switch Music / Timer / Wellness / Files; drop files on it)"/>
+                             <Separator/>
+                             <CheckBox x:Name="WellnessRemindersBox" Content="Wellness reminders that drop from the island (water, posture, eyes, stretch)"/>
+                             <WrapPanel Margin="0,2,0,8">
+                                 <Button x:Name="TestWellnessDropBtn" Content="Test the drop" Style="{StaticResource FlatButton}"/>
+                             </WrapPanel>
                             <StackPanel IsEnabled="{Binding IsChecked, ElementName=OpenPixelHubEnabledBox}">
                                 <Separator/>
                                 <CheckBox x:Name="OpenPixelLyricsBox" Content="Show live synced lyrics (LRCLIB)"/>

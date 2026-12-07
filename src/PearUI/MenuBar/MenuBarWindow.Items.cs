@@ -48,6 +48,7 @@ public partial class MenuBarWindow
 
         foreach (var item in _statusItems) WireStatusItem(item);
         InitSnowAirItems();
+        InitGlintWidgets();
         ItemsChanged += ApplyItemLayout;
         ApplyItemLayout();
     }

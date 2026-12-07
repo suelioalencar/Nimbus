@@ -897,7 +897,9 @@ public partial class DockWindow : OverlayWindow
 
     private void UpdateTooltip(Item hovered, double plateLeft, double plateRight, double windowHeight)
     {
-        if (!ReferenceEquals(hovered, _hovered)) { _hovered = hovered; _hoverSince = DateTime.Now; }
+        if (hovered?.Key != _hovered?.Key || (hovered != null && _hoverSince == DateTime.MinValue))
+            _hoverSince = DateTime.Now;
+        _hovered = hovered;
         if (hovered == null || _menuOpen || (_preview != null && _previewFor?.Key == hovered.Key))
         {
             NameTip.Visibility = Visibility.Collapsed;
@@ -982,7 +984,13 @@ public partial class DockWindow : OverlayWindow
     private void PreviewTick()
     {
         var h = _hovered;
-        bool overPopup = _preview != null && _preview.IsMouseOver;
+        bool overPopup = false;
+        if (_preview != null)
+        {
+            IntPtr ph = _preview.Handle;
+            if (ph != IntPtr.Zero && Win32.GetCursorPos(out var pt) && Win32.GetWindowRect(ph, out var pr))
+                overPopup = pt.X >= pr.Left && pt.X <= pr.Right && pt.Y >= pr.Top && pt.Y <= pr.Bottom;
+        }
         if (overPopup) { _lastInside = DateTime.Now; _previewLeftAt = DateTime.Now; return; }
 
         bool wants = h?.Running != null && h.Running.Windows.Count > 0 && h.Kind == Kind.App && !_menuOpen && Mouse.LeftButton != MouseButtonState.Pressed;

@@ -115,6 +115,26 @@ public class AppSettings
     public bool OpenPixelRadialConverterEnabled { get; set; } = true;
     public string OpenPixelGitHubUser { get; set; } = "";
 
+    // OpenPixel Dynamic Island & Wellness Reminders
+    public bool DynamicIslandEnabled { get; set; } = true;
+    public bool WellnessRemindersEnabled { get; set; } = true;
+    public int WellnessWaterMinutes { get; set; } = 45;
+    public int WellnessPostureMinutes { get; set; } = 30;
+    public int WellnessEyesMinutes { get; set; } = 20;
+    public int WellnessStretchMinutes { get; set; } = 60;
+
+    // GlintBar top bar widgets
+    public bool GlintWidgetsEnabled { get; set; } = true;
+    public bool GlintShowCpu { get; set; } = true;
+    public bool GlintShowRam { get; set; } = true;
+    public bool GlintShowNetwork { get; set; } = true;
+    public bool GlintShowWeather { get; set; } = true;
+    public bool GlintShowCrypto { get; set; } = false;
+    public bool GlintShowCurrency { get; set; } = false;
+    public bool GlintShowDayProgress { get; set; } = false;
+    public string GlintWeatherCity { get; set; } = "";
+    public bool GlintWeatherFahrenheit { get; set; } = false;
+
     // macOS-style icons from macOSicons.com (each person uses their own free API key)
     /// <summary>"Original", "BigSur" (rounded-square tiles) or "WhiteSur" (the WhiteSur icon theme) for every app. New installs start with BigSur.</summary>
     public string IconStyle { get; set; } = "BigSur";
@@ -285,7 +305,7 @@ public static class SettingsStore
     }
 
     /// <summary>Bump when a default changes in a way that existing settings files must follow (see <see cref="Migrate"/>).</summary>
-    private const int CurrentVersion = 101;
+    private const int CurrentVersion = 102;
 
     /// <summary>
     /// A new default only reaches people who have no settings file yet: everyone upgrading keeps the value an older version saved.
@@ -332,6 +352,18 @@ public static class SettingsStore
         {
             Current.DockPosition = "Right";
             Current.DockFullEdge = true;
+        }
+
+        // v102: Enable OpenPixel Dynamic Island, Wellness Reminders, and GlintBar default widgets.
+        if (Current.SettingsVersion < 102)
+        {
+            Current.DynamicIslandEnabled = true;
+            Current.WellnessRemindersEnabled = true;
+            Current.GlintWidgetsEnabled = true;
+            Current.GlintShowCpu = true;
+            Current.GlintShowRam = true;
+            Current.GlintShowNetwork = true;
+            Current.GlintShowWeather = true;
         }
 
         Current.SettingsVersion = CurrentVersion;
