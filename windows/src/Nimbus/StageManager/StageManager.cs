@@ -1,4 +1,4 @@
-﻿using Nimbus.Core;
+using Nimbus.Core;
 using Nimbus.Native;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
@@ -130,6 +130,7 @@ public sealed class StageManager
     {
         try
         {
+            if (Nimbus.WindowControls.WindowHookInjector.IsExcludedWindow(hwnd)) return;   // CAD apps flicker when made to redraw into our DC
             var r = Win32.GetFrameBounds(hwnd);
             Win32.GetWindowRect(hwnd, out var full);
             if (full.Width <= 0 || full.Height <= 0) return;

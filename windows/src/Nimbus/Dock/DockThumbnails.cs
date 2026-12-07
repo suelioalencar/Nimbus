@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -317,6 +317,8 @@ internal static class WindowThumbCapture
     public static BitmapSource Capture(IntPtr hwnd, int tw, int th, double aspect)
     {
         if (!Win32.IsWindow(hwnd) || IsHungAppWindow(hwnd)) return null;
+        // PrintWindow makes the app redraw everything into our DC: Revit's sheets and 3D views flickered on every capture.
+        if (Nimbus.WindowControls.WindowHookInjector.IsExcludedWindow(hwnd)) return null;
         if (!Win32.GetWindowRect(hwnd, out var r)) return null;
         int w = r.Width, h = r.Height;
         if (w < 64 || h < 48 || (long)w * h > 36_000_000) return null;
