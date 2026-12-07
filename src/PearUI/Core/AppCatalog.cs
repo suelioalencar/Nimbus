@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 
 namespace PearUI.Core;
@@ -107,7 +107,7 @@ public sealed class AppCatalog
         // collapse into the main one. Programs that host many different tools are never merged.
         var merged = unique
             .GroupBy(a => a.ExePath != null && !SharedHosts.Contains(Path.GetFileName(a.ExePath))
-                ? "exe:" + Path.GetFileName(a.ExePath).ToLowerInvariant()
+                ? "exe:" + Path.GetFullPath(a.ExePath).ToLowerInvariant()   // full path: Revit 2023 and Revit 2025 are both Revit.exe
                 : "id:" + a.Aumid, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderBy(MainScore).ThenBy(a => a.Name.Length).First());
 
