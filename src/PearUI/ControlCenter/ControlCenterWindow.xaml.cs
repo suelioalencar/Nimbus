@@ -274,6 +274,15 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
     {
         AirDropToggle.IsChecked = IsNearbySharingOn();
         HidePanel();
+        // Quick Share lives in the tray: starting it again does nothing visible, so bring its window up.
+        var qs = PearUI.Native.Win32.FindWindow("Google.Windows.NearbyShare", null);
+        if (qs != IntPtr.Zero)
+        {
+            PearUI.Native.Win32.ShowWindow(qs, 9 /* SW_RESTORE */);
+            PearUI.Native.Win32.ShowWindow(qs, 5 /* SW_SHOW */);
+            PearUI.Native.Win32.ActivateWindow(qs);
+            return;
+        }
         try { Launch.Open(QuickShareApp); }
         catch { Launch.Settings("crossdevice"); }
     }
