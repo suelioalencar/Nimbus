@@ -329,7 +329,7 @@ public sealed class WindowHookInjector : IDisposable
     }
 
     // Programs that never get window buttons, whatever the settings say: the capture overlay of Snipping Tool is not a window to control.
-    private static readonly HashSet<string> BuiltInExcluded = new(StringComparer.OrdinalIgnoreCase) { "snippingtool.exe", "screenclippinghost.exe", "nimbus.exe" };
+    private static readonly HashSet<string> BuiltInExcluded = new(StringComparer.OrdinalIgnoreCase) { "snippingtool.exe", "screenclippinghost.exe", "nimbus.exe", "revit.exe", "acad.exe", "revitworker.exe" };
 
     /// <summary>True for a program (file name, e.g. "snippingtool.exe") that is built-in excluded or listed in WindowControlsExcludedApps.</summary>
     public static bool IsExcludedExe(string exeName)
