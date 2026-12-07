@@ -31,6 +31,7 @@ public sealed class MediaPopup : BarPopup
         AI,
         GitHub,
         Focus,
+        Shelf,
         Tools
     }
 
@@ -42,6 +43,7 @@ public sealed class MediaPopup : BarPopup
         (HubTab.AI, "AI", "\uE99A"),
         (HubTab.GitHub, "GitHub", "\uE943"),
         (HubTab.Focus, "Focus", "\uE916"),
+        (HubTab.Shelf, "File Hub (Prateleira)", "\uE8B7"),
         (HubTab.Tools, "Tools", "\uE90F"),
     };
 
@@ -206,15 +208,27 @@ public sealed class MediaPopup : BarPopup
     private TextBlock _ramText;
     private Border _ramBarFill;
     private TextBlock _ramOptimizeStatus;
+    private UniformGrid _wellnessRows;
+    private int _wellnessTestIndex;
+    private static readonly string[] WellnessTestIds = { "water", "posture", "eyes", "stretch" };
     private TextBox _reminderInput;
     private StackPanel _remindersList;
 
-    // ---- Tab 7: Tools ----
+    // ---- Tab 7: Shelf (File Hub) ----
+    private Border _shelfCard;
+    private TextBlock _shelfCountText;
+    private Border _shelfDragAllBtn;
+    private Border _shelfClearBtn;
+    private StackPanel _shelfList;
+    private TextBlock _shelfEmptyHint;
+    private bool _draggingShelfOut;
+
+    // ---- Tab 8: Tools ----
     private Border _easySnapTrack;
     private Border _easySnapThumb;
     private readonly Dictionary<string, (Border Pill, TextBlock Label)> _easySnapPresetPills = new();
 
-    public MediaPopup() : base(500)
+    public MediaPopup(string initialTab = null) : base(500)
     {
         FallbackCornerRadius = 22;
         WrapContent = false;
@@ -230,6 +244,7 @@ public sealed class MediaPopup : BarPopup
         _tabViews[HubTab.AI] = BuildAiTab();
         _tabViews[HubTab.GitHub] = BuildGitHubTab();
         _tabViews[HubTab.Focus] = BuildFocusTab();
+        _tabViews[HubTab.Shelf] = BuildShelfTab();
         _tabViews[HubTab.Tools] = BuildToolsTab();
 
         foreach (var (tab, view) in _tabViews)
@@ -263,6 +278,23 @@ public sealed class MediaPopup : BarPopup
         _tickTimer.Tick += OnTick;
         Closed += OnPopupClosed;
         ApplyMediaState(new RichMediaState { HasSession = false });
+
+        if (!string.IsNullOrWhiteSpace(initialTab) &&
+            Enum.TryParse<HubTab>(initialTab.Trim(), ignoreCase: true, out var requestedTab))
+        {
+            SwitchTab(requestedTab);
+        }
+    }
+
+    public void ShowCenteredUnderIsland(System.Windows.Forms.Screen screen, double islandBottomDip)
+    {
+        screen ??= System.Windows.Forms.Screen.PrimaryScreen;
+        if (screen == null) return;
+        double s = Win32.GetScaleForScreen(screen);
+        if (s <= 0) s = 1.0;
+        int centerX = screen.Bounds.Left + screen.Bounds.Width / 2;
+        int topY = (int)Math.Round((islandBottomDip + 6) * s);
+        ShowAt(centerX, topY, centered: true);
     }
 
     protected override Color GlassTint => Color.FromArgb(0x20, 0x0A, 0x0A, 0x0D);
@@ -277,7 +309,18 @@ public sealed class MediaPopup : BarPopup
     {
         SystemStatus.MediaChanged += OnMediaChanged;
         FocusTimerService.Instance.Tick += OnFocusTick;
+        IslandShelfService.Instance.Changed += OnShelfServiceChanged;
         OnFocusTick();
+        if (_activeTab == HubTab.Focus)
+        {
+            UpdateSystemStats();
+            RefreshWellnessCard();
+            RefreshRemindersList();
+        }
+        else if (_activeTab == HubTab.Shelf)
+        {
+            RefreshShelfTab();
+        }
         _tickTimer.Start();
         await PollMediaAsync();
         RefreshMasterAudio();
@@ -288,6 +331,7 @@ public sealed class MediaPopup : BarPopup
         _tickTimer.Stop();
         SystemStatus.MediaChanged -= OnMediaChanged;
         FocusTimerService.Instance.Tick -= OnFocusTick;
+        IslandShelfService.Instance.Changed -= OnShelfServiceChanged;
         CancelToken(ref _lyricsCts);
         CancelToken(ref _terminalCts);
         CancelToken(ref _aiCts);
@@ -2780,6 +2824,162 @@ public sealed class MediaPopup : BarPopup
     // Tab 6: Focus (Pomodoro + System Stats + Quick Reminders)
     // =========================================================================
 
+    private UIElement BuildWellnessCard()
+    {
+        _wellnessRows = new UniformGrid { Columns = 2 };
+        var testBtn = MakePillButton("Testar 💧", activeWhite: true, tooltip: "Mostra o lembrete caindo da Ilha", onClick: () =>
+        {
+            string id = WellnessTestIds[_wellnessTestIndex++ % WellnessTestIds.Length];
+            WellnessReminderService.Instance.TriggerNow(id);
+        });
+        testBtn.HorizontalAlignment = HorizontalAlignment.Right;
+
+        var head = new Grid();
+        head.Children.Add(SectionHeader("Saúde & Lembretes"));
+        head.Children.Add(testBtn);
+
+        var card = new StackPanel();
+        card.Children.Add(head);
+        card.Children.Add(_wellnessRows);
+        RefreshWellnessCard();
+        return DarkCard(card, new Thickness(0, 0, 0, 10));
+    }
+
+    private void RefreshWellnessCard()
+    {
+        if (_wellnessRows == null) return;
+        _wellnessRows.Children.Clear();
+        var svc = WellnessReminderService.Instance;
+        var s = SettingsStore.Current;
+        var next = svc.GetNextUpcoming();
+        foreach (var r in svc.AllReminders)
+        {
+            int interval = r.Id switch
+            {
+                "water" => s.WellnessWaterMinutes,
+                "posture" => s.WellnessPostureMinutes,
+                "eyes" => s.WellnessEyesMinutes,
+                _ => s.WellnessStretchMinutes,
+            };
+            bool enabled = s.WellnessRemindersEnabled && interval > 0;
+            string sub = !enabled ? "desligado"
+                : next.Alert?.Id == r.Id ? $"em {(int)Math.Ceiling(next.Remaining.TotalMinutes)} min"
+                : $"a cada {interval} min";
+            var glyph = new TextBlock { Text = r.Glyph, FontSize = 14, Foreground = new SolidColorBrush(r.AccentColor), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), Opacity = enabled ? 1 : 0.35 };
+            glyph.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
+            var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            texts.Children.Add(new TextBlock { Text = r.Title.TrimEnd('!'), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary, TextTrimming = TextTrimming.CharacterEllipsis });
+            texts.Children.Add(new TextBlock { Text = sub, FontSize = 10.5, Foreground = TextSubtle });
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 6, 3) };
+            row.Children.Add(glyph);
+            row.Children.Add(texts);
+            _wellnessRows.Children.Add(row);
+        }
+    }
+
+    // =========================================================================
+    // Tab 7: Shelf (File Hub / Prateleira)
+    // =========================================================================
+
+    private UIElement BuildShelfTab()
+    {
+        _shelfCountText = new TextBlock { FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary, VerticalAlignment = VerticalAlignment.Center };
+        _shelfDragAllBtn = MakePillButton("Arrastar tudo", activeWhite: true, tooltip: "Arraste para mover todos os arquivos de uma vez", onClick: () => { });
+        _shelfDragAllBtn.PreviewMouseMove += (_, e) =>
+        {
+            if (e.LeftButton == MouseButtonState.Pressed) BeginShelfDrag(IslandShelfService.Instance.Items.ToArray(), _shelfDragAllBtn);
+        };
+        _shelfClearBtn = MakePillButton("Limpar", activeWhite: false, tooltip: "Esvaziar a Prateleira (não apaga arquivos)", onClick: () => IslandShelfService.Instance.Clear());
+        _shelfClearBtn.Margin = new Thickness(6, 0, 0, 0);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        buttons.Children.Add(_shelfDragAllBtn);
+        buttons.Children.Add(_shelfClearBtn);
+        var head = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        head.Children.Add(_shelfCountText);
+        head.Children.Add(buttons);
+
+        _shelfEmptyHint = new TextBlock
+        {
+            Text = "Solte arquivos aqui\nA Prateleira guarda links para seus arquivos enquanto você troca de app. Nada é copiado ou movido.",
+            FontSize = 11.5, Foreground = TextSubtle, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(12, 34, 12, 34),
+        };
+        _shelfList = new StackPanel();
+        var scroll = new ScrollViewer { MaxHeight = 210, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _shelfList };
+
+        var body = new StackPanel();
+        body.Children.Add(head);
+        body.Children.Add(_shelfEmptyHint);
+        body.Children.Add(scroll);
+
+        _shelfCard = DarkCard(body, new Thickness(18, 6, 18, 16));
+        _shelfCard.AllowDrop = true;
+        _shelfCard.DragOver += (_, e) =>
+        {
+            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        };
+        _shelfCard.Drop += (_, e) =>
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) IslandShelfService.Instance.AddFiles(paths);
+            e.Handled = true;
+        };
+        RefreshShelfTab();
+        return _shelfCard;
+    }
+
+    private void OnShelfServiceChanged() => Dispatcher.BeginInvoke(RefreshShelfTab);
+
+    private void RefreshShelfTab()
+    {
+        if (_shelfList == null) return;
+        var items = IslandShelfService.Instance.Items.ToList();
+        _shelfCountText.Text = items.Count == 0 ? "Prateleira" : $"Prateleira · {items.Count}";
+        _shelfEmptyHint.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _shelfDragAllBtn.Visibility = _shelfClearBtn.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _shelfList.Children.Clear();
+        foreach (var path in items)
+        {
+            string p = path;
+            var icon = new Image { Width = 22, Height = 22, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            _ = ShellIcons.GetAsync(p, ShellIcons.PixelsFor(22)).ContinueWith(t =>
+            {
+                if (t.Status == TaskStatus.RanToCompletion && t.Result != null) Dispatcher.BeginInvoke(() => icon.Source = t.Result);
+            });
+            var name = new TextBlock { Text = System.IO.Path.GetFileName(p.TrimEnd('\\', '/')) is { Length: > 0 } n ? n : p, FontSize = 12, Foreground = TextPrimary, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            var remove = new TextBlock { Text = "✕", FontSize = 11, Foreground = TextSubtle, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 2, 0) };
+            remove.MouseLeftButtonUp += (_, e) => { e.Handled = true; IslandShelfService.Instance.RemoveFile(p); };
+            DockPanel.SetDock(remove, System.Windows.Controls.Dock.Right);
+            var row = new DockPanel { LastChildFill = true };
+            row.Children.Add(remove);
+            row.Children.Add(icon);
+            row.Children.Add(name);
+            var frame = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 6, 8, 6), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = row, ToolTip = p };
+            frame.MouseEnter += (_, _) => frame.Background = new SolidColorBrush(Color.FromArgb(0x1C, 255, 255, 255));
+            frame.MouseLeave += (_, _) => frame.Background = Brushes.Transparent;
+            frame.PreviewMouseMove += (_, e) =>
+            {
+                if (e.LeftButton == MouseButtonState.Pressed) BeginShelfDrag(new[] { p }, frame);
+            };
+            _shelfList.Children.Add(frame);
+        }
+    }
+
+    private void BeginShelfDrag(string[] paths, DependencyObject source)
+    {
+        if (_draggingShelfOut || paths == null || paths.Length == 0) return;
+        _draggingShelfOut = true;
+        try
+        {
+            var data = new DataObject(DataFormats.FileDrop, paths);
+            DragDrop.DoDragDrop(source, data, DragDropEffects.Copy | DragDropEffects.Move);
+            IslandShelfService.Instance.Reload();   // a move drops the file from its old place
+        }
+        catch { }
+        finally { _draggingShelfOut = false; }
+    }
+
     private UIElement BuildFocusTab()
     {
         var stack = new StackPanel { Margin = new Thickness(18, 6, 18, 16) };
@@ -2877,6 +3077,9 @@ public sealed class MediaPopup : BarPopup
         statsStack.Children.Add(ramTrack);
         statsStack.Children.Add(optRow);
         stack.Children.Add(DarkCard(statsStack, new Thickness(0, 0, 0, 10)));
+
+        // Wellness card (falling reminders from the Dynamic Island)
+        stack.Children.Add(BuildWellnessCard());
 
         // Quick Reminders card
         _reminderInput = MakeBorderlessTextBox("Add a quick reminder…", isReadOnly: false, monospace: false);

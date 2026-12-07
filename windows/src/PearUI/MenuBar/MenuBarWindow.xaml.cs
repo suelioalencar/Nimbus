@@ -115,6 +115,7 @@ public partial class MenuBarWindow : OverlayWindow
         BackgroundAppService.Instance.Changed -= OnBackgroundChanged;
         BackgroundAppService.PinsChanged -= RebuildPinnedApps;
         DisposeSnowAirItems();
+        DisposeGlintWidgets();
         ItemsChanged -= ApplyItemLayout;
         _appBar?.Dispose();
     }
@@ -375,6 +376,7 @@ public partial class MenuBarWindow : OverlayWindow
         ClipboardButton.Visibility = s.ClipboardHistory ? Visibility.Visible : Visibility.Collapsed;
         UpdateExternalItems();
         UpdateSnowAirItems();
+        UpdateGlintWidgets();
 
         // More items: notifications, disks, brightness, and the microphone and camera while they are in use.
         NotificationsButton.Visibility = s.MenuBarShowNotifications ? Visibility.Visible : Visibility.Collapsed;
@@ -499,8 +501,9 @@ public partial class MenuBarWindow : OverlayWindow
     /// <summary>OpenPixel Hub dynamic pill: now-playing metadata, mini art, synced lyrics, and 4-bar audio visualizer.</summary>
     private async Task UpdateMediaAsync()
     {
-        if (!SettingsStore.Current.OpenPixelHubEnabled)
+        if (!SettingsStore.Current.OpenPixelHubEnabled || (SettingsStore.Current.DynamicIslandEnabled && App.Instance != null))
         {
+            // The Dynamic Island (top-centre pill) replaces this button while it is on.
             MediaButton.Visibility = Visibility.Collapsed;
             _mediaVizTimer?.Stop();
             FitMedia();

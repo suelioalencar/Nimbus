@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using PearUI.Core;
 using PearUI.Native;
 using PearUI.Shell;
@@ -157,7 +158,7 @@ internal sealed class WindowPreviewPopup : OverlayWindow
     /// <summary>Shows the popup centred above <paramref name="centerXPx"/>, its bottom edge at <paramref name="bottomPx"/>.</summary>
     public void ShowAbove(int centerXPx, int bottomPx, System.Windows.Forms.Screen screen)
     {
-        ShowAt(screen, centerXPx, bottomPx - 1, (w, h, work, bounds) =>
+        ShowAt(screen, (w, h, work, bounds) =>
         {
             int minX = bounds.Left + 8;
             int maxX = Math.Max(minX, bounds.Right - w - 8);
@@ -172,7 +173,7 @@ internal sealed class WindowPreviewPopup : OverlayWindow
     /// <summary>Shows the popup to the left of <paramref name="rightPx"/>, vertically centred on <paramref name="centerYPx"/>.</summary>
     public void ShowLeftOf(int rightPx, int centerYPx, System.Windows.Forms.Screen screen)
     {
-        ShowAt(screen, rightPx - 1, centerYPx, (w, h, work, bounds) =>
+        ShowAt(screen, (w, h, work, bounds) =>
         {
             int minX = bounds.Left + 8;
             int maxX = Math.Max(minX, bounds.Right - w - 8);
@@ -187,7 +188,7 @@ internal sealed class WindowPreviewPopup : OverlayWindow
     /// <summary>Shows the popup to the right of <paramref name="leftPx"/>, vertically centred on <paramref name="centerYPx"/>.</summary>
     public void ShowRightOf(int leftPx, int centerYPx, System.Windows.Forms.Screen screen)
     {
-        ShowAt(screen, leftPx + 1, centerYPx, (w, h, work, bounds) =>
+        ShowAt(screen, (w, h, work, bounds) =>
         {
             int minX = bounds.Left + 8;
             int maxX = Math.Max(minX, bounds.Right - w - 8);
@@ -201,28 +202,39 @@ internal sealed class WindowPreviewPopup : OverlayWindow
 
     private void ShowAt(
         System.Windows.Forms.Screen screen,
-        int probeXPx,
-        int probeYPx,
         Func<int, int, System.Drawing.Rectangle, System.Drawing.Rectangle, (int X, int Y)> computePos)
     {
+        _root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double wDip = Math.Max(CardW + Pad * 2, Math.Ceiling(_root.DesiredSize.Width));
+        double hDip = Math.Max(ThumbH + 46, Math.Ceiling(_root.DesiredSize.Height));
+
+        double s = Win32.GetScaleForScreen(screen);
+        int w = (int)Math.Ceiling(wDip * s);
+        int h = (int)Math.Ceiling(hDip * s);
+        var (x, y) = computePos(w, h, screen.WorkingArea, screen.Bounds);
+
+        SizeToContent = SizeToContent.Manual;
+        Width = wDip;
+        Height = hDip;
+
         var helper = new System.Windows.Interop.WindowInteropHelper(this);
         helper.EnsureHandle();
-        Win32.SetWindowPos(helper.Handle, Win32.HWND_TOPMOST, probeXPx, probeYPx, 1, 1, Win32.SWP_NOACTIVATE);
+        PlacePx(x, y, w, h);
 
         _root.Opacity = 0;
         if (!IsGlass) Opacity = 0;
         Show();
-        UpdateLayout();
-
-        double s = DpiScale;
-        int w = (int)Math.Ceiling(ActualWidth * s);
-        int h = (int)Math.Ceiling(ActualHeight * s);
-        var (x, y) = computePos(w, h, screen.WorkingArea, screen.Bounds);
         PlacePx(x, y, w, h);
         UpdateLayout();
         AttachThumbs(s);
 
-        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150))
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            UpdateLayout();
+            AttachThumbs(DpiScale);
+        });
+
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
         };
@@ -232,11 +244,15 @@ internal sealed class WindowPreviewPopup : OverlayWindow
 
     private void AttachThumbs(double scale)
     {
+        if (Handle == IntPtr.Zero) return;
         foreach (var c in _cards)
         {
             try
             {
-                if (Win32.DwmRegisterThumbnail(Handle, c.Window.Hwnd, out c.Handle) != 0 || c.Handle == IntPtr.Zero) continue;
+                if (c.Thumb.ActualWidth <= 0 || c.Thumb.ActualHeight <= 0) continue;
+                if (c.Handle == IntPtr.Zero &&
+                    (Win32.DwmRegisterThumbnail(Handle, c.Window.Hwnd, out c.Handle) != 0 || c.Handle == IntPtr.Zero))
+                    continue;
                 Win32.DwmQueryThumbnailSourceSize(c.Handle, out var src);
                 if (src.X <= 0 || src.Y <= 0) continue;
 
