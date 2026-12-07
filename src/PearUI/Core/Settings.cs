@@ -122,6 +122,11 @@ public class AppSettings
     public int WellnessPostureMinutes { get; set; } = 30;
     public int WellnessEyesMinutes { get; set; } = 20;
     public int WellnessStretchMinutes { get; set; } = 60;
+    // Island focus timer (Pomodoro): focus / short break / long break lengths in minutes, and how many focus sessions before the long break.
+    public int PomodoroFocusMinutes { get; set; } = 25;
+    public int PomodoroShortBreakMinutes { get; set; } = 5;
+    public int PomodoroLongBreakMinutes { get; set; } = 15;
+    public int PomodoroSessionsBeforeLong { get; set; } = 4;
 
     // GlintBar top bar widgets
     public bool GlintWidgetsEnabled { get; set; } = true;

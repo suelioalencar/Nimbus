@@ -70,6 +70,8 @@ public sealed class IslandExpandedWindow : OverlayWindow
 {
     public const double ExpW = 404;
     public const double ExpH = 196;
+    public const double SettingsW = 470;
+    public const double SettingsH = 306;
     private const double SlackX = 30;
     private const double SlackY = 26;
     private const double ExpRadius = 14;
@@ -113,9 +115,15 @@ public sealed class IslandExpandedWindow : OverlayWindow
     private readonly Grid _body;
     private readonly Grid _pageHost;
     private readonly Border[] _dots = new Border[4];
+    private readonly StackPanel _dotsStrip;
+    private readonly Border _gear;
+    private readonly DispatcherTimer _saveTimer;
+    private bool _inSettings;
+    private int _winXpx, _topPx;
     private readonly DispatcherTimer _poll;
     private readonly DispatcherTimer _refreshTimer;
 
+    private bool _rebuildNeeded;
     private PillMode _mode;
     private WellnessAlert _alert;
     private Action _refreshPage;
@@ -165,6 +173,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
             dotsStrip.Children.Add(new Border { Background = Brushes.Transparent, Padding = new Thickness(0, 6, 0, 6), Child = dot });
         }
 
+        _dotsStrip = dotsStrip;
         _body = new Grid { Width = ExpW, Height = ExpH, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Opacity = 0 };
         _body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });   // overwritten with the bar's height
         _body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -173,6 +182,14 @@ public sealed class IslandExpandedWindow : OverlayWindow
         Grid.SetRow(dotsStrip, 2);
         _body.Children.Add(_pageHost);
         _body.Children.Add(dotsStrip);
+        // The gear sits in the dots row, at the right: it opens the in-island settings.
+        var gear = RoundBtn(Glyph("", 11, Dim), 20, Brushes.Transparent, IslandUi.SubtleChipBg, () => SetSettings(true), "Configurações da Ilha");
+        gear.HorizontalAlignment = HorizontalAlignment.Right;
+        gear.VerticalAlignment = VerticalAlignment.Center;
+        gear.Margin = new Thickness(0, 0, 12, 0);
+        Grid.SetRow(gear, 2);
+        _gear = gear;
+        _body.Children.Add(gear);
 
         _shape = new Border
         {
@@ -188,6 +205,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
         };
         _shape.MouseWheel += (_, e) =>
         {
+            if (_inSettings) return;
             DynamicIslandView.ManualLockUntil = DateTime.UtcNow.AddSeconds(30);
             int total = Enum.GetValues<PillMode>().Length;
             SwitchTo((PillMode)((((int)_mode + (e.Delta < 0 ? 1 : -1)) + total) % total), null);
@@ -223,7 +241,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
         _shape.PreviewMouseLeftButtonUp += (_, _) => swipeFrom = null;
         _shape.PreviewMouseMove += (_, e) =>
         {
-            if (swipeFrom is not Point from) return;
+            if (swipeFrom is not Point from || _inSettings) return;
             if (e.LeftButton != MouseButtonState.Pressed) { swipeFrom = null; return; }
             var pos = e.GetPosition(_shape);
             if (pos.Y - from.Y < 28) return;
@@ -240,8 +258,12 @@ public sealed class IslandExpandedWindow : OverlayWindow
         _refreshTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Normal, (_, _) => { _refreshPage?.Invoke(); }, Dispatcher);
         _refreshTimer.Stop();
 
+        _saveTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, (_, _) => FlushSave(), Dispatcher);
+        _saveTimer.Stop();
+
         Closed += (_, _) =>
         {
+            FlushSave();
             _poll.Stop();
             _refreshTimer.Stop();
             FocusTimerService.Instance.Tick -= OnFocusTick;
@@ -278,7 +300,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
         _shape.Height = _notchH;
         BottomRadius = DynamicIslandView.PillRadius;
 
-        double winW = ExpW + 2 * SlackX + 40;
+        double winW = SettingsW + 2 * SlackX + 40;
         double winH = ExpH + SlackY + 30;
         int winWpx = (int)Math.Ceiling(winW * s);
         int winHpx = (int)Math.Ceiling(winH * s);
@@ -291,6 +313,8 @@ public sealed class IslandExpandedWindow : OverlayWindow
         Top = top / s;
 
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        _winXpx = x;
+        _topPx = top;
         PlacePx(x, top, winWpx, winHpx);
         BuildPage(animate: false);
         UpdateDots();
@@ -409,7 +433,9 @@ public sealed class IslandExpandedWindow : OverlayWindow
 
     private void SwitchTo(PillMode mode, WellnessAlert alert)
     {
-        bool same = mode == _mode && alert == null;
+        if (_inSettings) SetSettings(false, rebuild: false);
+        bool same = mode == _mode && alert == null && !_rebuildNeeded;
+        _rebuildNeeded = false;
         _mode = mode;
         if (alert != null) _alert = alert;
         else if (mode != PillMode.Wellness) _alert = null;
@@ -432,7 +458,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
     {
         _refreshPage = null;
         _pageHost.Children.Clear();
-        UIElement page = _mode switch
+        UIElement page = _inSettings ? BuildSettings() : _mode switch
         {
             PillMode.Music => BuildMusic(),
             PillMode.Pomodoro => BuildTimer(),
@@ -450,6 +476,173 @@ public sealed class IslandExpandedWindow : OverlayWindow
             tt.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-10, 0, TimeSpan.FromMilliseconds(190)) { EasingFunction = ease });
             page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(190)) { EasingFunction = ease });
         }
+    }
+
+    // ---- Settings (in-island) ----
+
+    private static AppSettings Cfg => SettingsStore.Current;
+
+    private void QueueSave() { _saveTimer.Stop(); _saveTimer.Start(); }
+
+    private void FlushSave()
+    {
+        if (!_saveTimer.IsEnabled) return;
+        _saveTimer.Stop();
+        SettingsStore.Save();
+    }
+
+    /// <summary>Opens / closes the settings view inside the island, growing or shrinking the card (and the window around it) to fit.</summary>
+    private void SetSettings(bool on, bool rebuild = true)
+    {
+        if (_inSettings == on) return;
+        _inSettings = on;
+        if (!on) FlushSave();
+        _dotsStrip.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        _gear.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+
+        double w = on ? SettingsW : ExpW, h = on ? SettingsH : ExpH;
+        if (on) ResizeWindow(SettingsH);
+        var smooth = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var d = TimeSpan.FromMilliseconds(260);
+        foreach (FrameworkElement el in new FrameworkElement[] { _shape, _body })
+        {
+            double fw = el.ActualWidth > 0 ? el.ActualWidth : (on ? ExpW : SettingsW);
+            double fh = el.ActualHeight > 0 ? el.ActualHeight : (on ? ExpH : SettingsH);
+            el.BeginAnimation(WidthProperty, new DoubleAnimation(fw, w, d) { EasingFunction = smooth });
+            el.BeginAnimation(HeightProperty, new DoubleAnimation(fh, h, d) { EasingFunction = smooth });
+        }
+        if (!on)
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+            t.Tick += (_, _) => { t.Stop(); if (!_inSettings && !_closing) ResizeWindow(ExpH); };
+            t.Start();
+        }
+        if (rebuild) BuildPage(animate: true); else _rebuildNeeded = true;
+    }
+
+    private void ResizeWindow(double shapeH)
+    {
+        double winH = shapeH + SlackY + 30;
+        int hpx = (int)Math.Ceiling(winH * _scale);
+        int wpx = (int)Math.Ceiling((SettingsW + 2 * SlackX + 40) * _scale);
+        Height = winH;
+        PlacePx(_winXpx, _topPx, wpx, hpx);
+    }
+
+    private static readonly Brush StepBg = IslandUi.FrozenBrush(0x26, 0xFF, 0xFF, 0xFF);
+
+    private static Border StepBtn(string text, Action click)
+    {
+        var tb = new TextBlock { Text = text, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -2, 0, 0) };
+        var b = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(8), Background = Brushes.Transparent, Cursor = Cursors.Hand, Child = tb };
+        b.MouseEnter += (_, _) => b.Background = IslandUi.SubtleChipHoverBg;
+        b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
+        b.MouseLeftButtonUp += (_, e) => { e.Handled = true; click(); };
+        return b;
+    }
+
+    /// <summary>Compact "– value +" stepper. <paramref name="offText"/> is shown instead of the number at 0 when given.</summary>
+    private FrameworkElement Stepper(Func<int> get, Action<int> set, int min, int max, int step, string unit, string offText = null)
+    {
+        var val = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, Width = 46, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        void Refresh() { int v = get(); val.Text = v == 0 && offText != null ? offText : (unit.Length > 0 ? $"{v} {unit}" : v.ToString()); val.Foreground = v == 0 && offText != null ? Faint : Brushes.White; }
+        void Bump(int dir) { int v = Math.Clamp(get() + dir * step, min, max); if (v == get()) return; set(v); Refresh(); QueueSave(); }
+        Refresh();
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(StepBtn("\u2013", () => Bump(-1)));
+        row.Children.Add(val);
+        row.Children.Add(StepBtn("+", () => Bump(1)));
+        return new Border { Background = StepBg, CornerRadius = new CornerRadius(9), Padding = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Child = row };
+    }
+
+    private FrameworkElement Switch(Func<bool> get, Action<bool> set)
+    {
+        var knob = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+        var host = new Border { Width = 30, Height = 18, CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Child = knob, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        void Refresh() { bool on = get(); host.Background = on ? IslandUi.CyanAccent : IslandUi.FrozenBrush(0x38, 0xFF, 0xFF, 0xFF); knob.HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left; knob.Margin = new Thickness(3, 0, 3, 0); }
+        Refresh();
+        host.MouseLeftButtonUp += (_, e) => { e.Handled = true; set(!get()); Refresh(); QueueSave(); };
+        return host;
+    }
+
+    private static Grid SettingRow(string label, FrameworkElement control, FrameworkElement extra = null)
+    {
+        var g = new Grid { Height = 27 };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var t = Txt(label, 11.5, FontWeights.Normal, Dim);
+        t.VerticalAlignment = VerticalAlignment.Center;
+        g.Children.Add(t);
+        Grid.SetColumn(control, 1);
+        g.Children.Add(control);
+        if (extra != null) { extra.Margin = new Thickness(6, 0, 0, 0); Grid.SetColumn(extra, 2); g.Children.Add(extra); }
+        return g;
+    }
+
+    private static TextBlock Kicker(string text, double top = 0)
+    {
+        var t = Txt(text, 10, FontWeights.SemiBold, Faint);
+        t.Margin = new Thickness(0, top, 0, 3);
+        return t;
+    }
+
+    private UIElement BuildSettings()
+    {
+        var back = RoundBtn(Glyph("\uE72B", 11, Brushes.White), 24, IslandUi.SubtleChipBg, IslandUi.SubtleChipHoverBg, () => SetSettings(false), "Voltar");
+        var title = Txt("Configurações da Ilha", 13.5, FontWeights.SemiBold, Brushes.White);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        title.Margin = new Thickness(10, 0, 0, 0);
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        header.Children.Add(back);
+        header.Children.Add(title);
+
+        // Left: focus timer + music
+        var left = new StackPanel();
+        left.Children.Add(Kicker("TEMPORIZADOR DE FOCO"));
+        void Focus(string label, Func<int> get, Action<int> set, int min, int max, int step, string unit)
+            => left.Children.Add(SettingRow(label, Stepper(get, v => { set(v); FocusTimerService.Instance.ApplySettings(); }, min, max, step, unit)));
+        Focus("Foco", () => Cfg.PomodoroFocusMinutes, v => Cfg.PomodoroFocusMinutes = v, 1, 180, 5, "min");
+        Focus("Pausa curta", () => Cfg.PomodoroShortBreakMinutes, v => Cfg.PomodoroShortBreakMinutes = v, 1, 60, 1, "min");
+        Focus("Pausa longa", () => Cfg.PomodoroLongBreakMinutes, v => Cfg.PomodoroLongBreakMinutes = v, 1, 90, 5, "min");
+        Focus("Sessões até a longa", () => Cfg.PomodoroSessionsBeforeLong, v => Cfg.PomodoroSessionsBeforeLong = v, 1, 12, 1, "");
+        left.Children.Add(Kicker("MÚSICA", 8));
+        left.Children.Add(SettingRow("Letras na barra", Switch(() => Cfg.OpenPixelLyricsEnabled, v => Cfg.OpenPixelLyricsEnabled = v)));
+        left.Children.Add(SettingRow("Cor do álbum no fundo", Switch(() => Cfg.OpenPixelAlbumBackdrop, v => Cfg.OpenPixelAlbumBackdrop = v)));
+
+        // Right: wellness reminders
+        var right = new StackPanel();
+        right.Children.Add(Kicker("LEMBRETES DE BEM-ESTAR"));
+        var list = new StackPanel();
+        void Rem(string label, string id, Func<int> get, Action<int> set)
+        {
+            var test = IslandUi.MakeCardActionPill("Testar", false, () => { FlushSave(); WellnessReminderService.Instance.TriggerNow(id); });
+            test.Padding = new Thickness(8, 3, 8, 3);
+            test.VerticalAlignment = VerticalAlignment.Center;
+            ((TextBlock)test.Child).FontSize = 10.5;
+            list.Children.Add(SettingRow(label, Stepper(get, set, 0, 180, 5, "min", "Desl."), test));
+        }
+        Rem("Água", "water", () => Cfg.WellnessWaterMinutes, v => Cfg.WellnessWaterMinutes = v);
+        Rem("Postura", "posture", () => Cfg.WellnessPostureMinutes, v => Cfg.WellnessPostureMinutes = v);
+        Rem("Olhos", "eyes", () => Cfg.WellnessEyesMinutes, v => Cfg.WellnessEyesMinutes = v);
+        Rem("Alongar", "stretch", () => Cfg.WellnessStretchMinutes, v => Cfg.WellnessStretchMinutes = v);
+        void Dim_() => list.Opacity = Cfg.WellnessRemindersEnabled ? 1 : 0.4;
+        right.Children.Add(SettingRow("Lembretes ativos", Switch(() => Cfg.WellnessRemindersEnabled, v => { Cfg.WellnessRemindersEnabled = v; Dim_(); })));
+        Dim_();
+        right.Children.Add(list);
+
+        var cols = new Grid();
+        cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
+        cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        cols.Children.Add(left);
+        Grid.SetColumn(right, 2);
+        cols.Children.Add(right);
+
+        var page = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0) };
+        page.Children.Add(header);
+        page.Children.Add(cols);
+        return page;
     }
 
     // ---- UI helpers ----

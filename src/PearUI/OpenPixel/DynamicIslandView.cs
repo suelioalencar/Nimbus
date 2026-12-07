@@ -36,8 +36,6 @@ public sealed class DynamicIslandView : UserControl
 
     private static readonly Brush ObsidianFill = IslandUi.ObsidianFill;
     private static readonly Brush DragFill = IslandUi.FrozenBrush(0xFF, 0x06, 0x1B, 0x26);
-    private static readonly Brush DotActiveBrush = Brushes.White;
-    private static readonly Brush DotInactiveBrush = IslandUi.FrozenBrush(0x4A, 0xFF, 0xFF, 0xFF);
     private static readonly Brush CyanAccent = IslandUi.CyanAccent;
     private static readonly Brush CoralAccent = IslandUi.CoralAccent;
     private static readonly Brush SubtleChipBg = IslandUi.SubtleChipBg;
@@ -59,7 +57,6 @@ public sealed class DynamicIslandView : UserControl
     private readonly Grid _compactContent;
     private readonly Border _dragHint;
     private readonly TranslateTransform _modeSlideTransform = new();
-    private readonly Border[] _modeDots = new Border[4];
 
     // Mode 1: Music
     private readonly Grid _musicView;
@@ -340,31 +337,8 @@ public sealed class DynamicIslandView : UserControl
         _compactContent.Children.Add(_wellnessView);
         _compactContent.Children.Add(_fileHubView);
 
-        var dotsStrip = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, -3),
-            IsHitTestVisible = false,
-        };
-        for (int i = 0; i < _modeDots.Length; i++)
-        {
-            var dot = new Border
-            {
-                Width = 3,
-                Height = 3,
-                CornerRadius = new CornerRadius(1.5),
-                Background = DotInactiveBrush,
-                Margin = new Thickness(2, 0, 2, 0),
-            };
-            _modeDots[i] = dot;
-            dotsStrip.Children.Add(dot);
-        }
-
-        _compactHost = new Grid { Margin = new Thickness(10, 0, 10, 5) };
+        _compactHost = new Grid { Margin = new Thickness(10, 0, 10, 0) };
         _compactHost.Children.Add(_compactContent);
-        _compactHost.Children.Add(dotsStrip);
 
         // Drag hover feedback lives on the pill itself: it lights up and says where to drop.
         var hintGlyph = new TextBlock { Text = "\uE8B7", FontSize = 12.5, Foreground = CyanAccent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
@@ -684,13 +658,6 @@ public sealed class DynamicIslandView : UserControl
         _wellnessView.Visibility = Mode == PillMode.Wellness ? Visibility.Visible : Visibility.Collapsed;
         _fileHubView.Visibility = Mode == PillMode.FileHub ? Visibility.Visible : Visibility.Collapsed;
 
-        for (int i = 0; i < _modeDots.Length; i++)
-        {
-            bool active = i == (int)Mode;
-            _modeDots[i].Width = active ? 10 : 3;
-            _modeDots[i].Background = active ? DotActiveBrush : DotInactiveBrush;
-        }
-
         UpdateAlbumWash();
 
         if (Mode == PillMode.Wellness) RefreshWellnessView();
@@ -933,7 +900,7 @@ public sealed class DynamicIslandView : UserControl
         string clock = $"{(int)svc.Remaining.TotalMinutes:D2}:{svc.Remaining.Seconds:D2}";
         if (svc.IsRunning)
         {
-            _pomoLabel.Text = $"{clock} · Focus";
+            _pomoLabel.Text = $"{clock} · {FocusTimerService.PhaseName(svc.Phase)}";
             _pomoToggleGlyph.Text = "\uE769";
             _pomoGlyph.Opacity = (_tickCount % 8) < 4 ? 1.0 : 0.6;
         }
@@ -945,7 +912,7 @@ public sealed class DynamicIslandView : UserControl
         }
         else
         {
-            _pomoLabel.Text = $"{clock} · Pronto";
+            _pomoLabel.Text = svc.Phase == FocusPhase.Focus ? $"{clock} · Pronto" : $"{clock} · {FocusTimerService.PhaseName(svc.Phase)}";
             _pomoToggleGlyph.Text = "\uE768";
             _pomoGlyph.Opacity = 1.0;
         }
