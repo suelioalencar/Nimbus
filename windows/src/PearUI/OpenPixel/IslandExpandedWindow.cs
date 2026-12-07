@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -630,6 +630,8 @@ public sealed class IslandExpandedWindow : OverlayWindow
         right.Children.Add(SettingRow("Lembretes ativos", Switch(() => Cfg.WellnessRemindersEnabled, v => { Cfg.WellnessRemindersEnabled = v; Dim_(); })));
         Dim_();
         right.Children.Add(list);
+        right.Children.Add(Kicker("POSIÇÃO", 8));
+        right.Children.Add(SettingRow("Ilha à esquerda da barra", Switch(() => Cfg.IslandOnLeft, v => Cfg.IslandOnLeft = v)));
 
         var cols = new Grid();
         cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
