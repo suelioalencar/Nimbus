@@ -81,7 +81,7 @@ public class AppSettings
     public bool ShowBatteryPercent { get; set; } = true;
     public bool ClipboardHistory { get; set; } = true;
     /// <summary>Clipboard history also keeps copied images (encrypted, on this PC only). Off by default: screenshots can be private.</summary>
-    public bool ClipboardImages { get; set; }
+    public bool ClipboardImages { get; set; } = true;
     /// <summary>More menu bar items (each can be switched off).</summary>
     public bool MenuBarShowBrightness { get; set; } = true;
     public bool MenuBarShowDisks { get; set; } = true;
@@ -132,6 +132,7 @@ public class AppSettings
     public bool GlintShowCrypto { get; set; } = false;
     public bool GlintShowCurrency { get; set; } = false;
     public bool GlintShowDayProgress { get; set; } = false;
+    public bool GlintShowAi { get; set; } = true;
     /// <summary>Widgets pinned to the menu bar itself (ids: cpu, ram, net, weather, crypto, currency, day). The rest live only in the Widget Center.</summary>
     public List<string> GlintPinned { get; set; } = new();
     public string GlintWeatherCity { get; set; } = "";
@@ -313,7 +314,7 @@ public static class SettingsStore
     }
 
     /// <summary>Bump when a default changes in a way that existing settings files must follow (see <see cref="Migrate"/>).</summary>
-    private const int CurrentVersion = 105;
+    private const int CurrentVersion = 106;
 
     /// <summary>
     /// A new default only reaches people who have no settings file yet: everyone upgrading keeps the value an older version saved.
@@ -386,6 +387,9 @@ public static class SettingsStore
 
         // v105: open windows show as live thumbnails in the Dock.
         if (Current.SettingsVersion < 105) Current.DockWindowThumbnails = true;
+        // v106: the clipboard history keeps copied images too.
+        if (Current.SettingsVersion < 106)
+            Current.ClipboardImages = true;
         Current.SettingsVersion = CurrentVersion;
         Save(raiseEvent: false);
     }

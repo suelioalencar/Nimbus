@@ -16,7 +16,9 @@ namespace PearUI.MenuBar;
 /// All / Text / Links / Images narrow the list (Ctrl+Tab and Ctrl+Shift+Tab switch between them).</summary>
 public sealed class ClipboardPopup : BarPopup
 {
-    private const double ThumbSize = 40; // image rows show a thumbnail this big (DIPs)
+    private const double ThumbSize = 40;     // legacy small size (kept for decoding fallbacks)
+    private const double PreviewH = 110;     // image rows show the picture itself, this tall (DIPs)
+    private const double PreviewMaxW = 270;
     private static readonly string Times = ((char)0xD7).ToString(); // the multiplication sign, as in 1920x1080
     private static readonly string PhotoGlyph = ((char)0xE91B).ToString(); // Segoe Fluent Icons "Photo", while a thumbnail loads
 
@@ -278,28 +280,32 @@ public sealed class ClipboardPopup : BarPopup
     private FrameworkElement MakeImageContent(ClipEntry entry)
     {
         // DownOnly: a small image (an icon) stays sharp at its own size instead of being blown up to the box.
-        var picture = new Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxWidth = ThumbSize, MaxHeight = ThumbSize };
+        double aspect = entry.Height > 0 ? entry.Width / (double)entry.Height : 1.6;
+        double boxW = Math.Clamp(PreviewH * aspect, 60, PreviewMaxW);
+        double boxH = Math.Min(PreviewH, boxW / Math.Max(0.1, aspect));
+        var picture = new Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxWidth = boxW, MaxHeight = boxH };
         var placeholder = new TextBlock { Text = PhotoGlyph, FontSize = 16, Opacity = 0.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         placeholder.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
         var frame = new Grid();
         frame.Children.Add(placeholder);
         frame.Children.Add(picture);
-        var thumb = new Border { Width = ThumbSize, Height = ThumbSize, CornerRadius = new CornerRadius(4), ClipToBounds = true, Child = frame };
+        var thumb = new Border { Width = boxW, Height = boxH, CornerRadius = new CornerRadius(7), ClipToBounds = true, Child = frame, HorizontalAlignment = HorizontalAlignment.Left };
+        thumb.Clip = new RectangleGeometry(new Rect(0, 0, boxW, boxH), 7, 7);
         thumb.SetResourceReference(Border.BackgroundProperty, "Brush.Field");
 
         var label = new TextBlock
         {
-            Text = Loc.F("Image {0}" + Times + "{1}", entry.Width, entry.Height), FontSize = 13, Margin = new Thickness(10, 0, 0, 0),
+            Text = Loc.F("Image {0}" + Times + "{1}", entry.Width, entry.Height), FontSize = 11, Opacity = 0.6, Margin = new Thickness(1, 4, 0, 0),
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
         };
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+        var panel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 5, 0, 5) };
         panel.Children.Add(thumb);
         panel.Children.Add(label);
-        _ = ShowThumbnailAsync(entry, picture, placeholder);
+        _ = ShowThumbnailAsync(entry, picture, placeholder, boxW);
         return panel;
     }
 
-    private async Task ShowThumbnailAsync(ClipEntry entry, Image picture, TextBlock placeholder)
+    private async Task ShowThumbnailAsync(ClipEntry entry, Image picture, TextBlock placeholder, double boxW)
     {
         string id = entry.ImageId;
         if (!_thumbs.TryGetValue(id, out var load))
@@ -307,7 +313,7 @@ public sealed class ClipboardPopup : BarPopup
             // Decode just enough pixels for the box on this screen: its longer side fills ThumbSize.
             double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
             double longer = Math.Max(1, Math.Max(entry.Width, entry.Height));
-            int width = (int)Math.Ceiling(ThumbSize * scale * Math.Max(1, entry.Width) / longer);
+            int width = (int)Math.Ceiling(boxW * scale);
             width = Math.Clamp(width, 1, Math.Max(1, entry.Width));
             load = Task.Run(() => ClipImageStore.LoadThumbnail(id, width));
             _thumbs[id] = load;

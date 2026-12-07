@@ -511,6 +511,11 @@
                                      <CheckBox x:Name="GlintShowDayProgressBox" Content="Day and year progress"/>
                                      <CheckBox x:Name="GlintPinDayBox" Grid.Column="1" Content="Pin to bar" ToolTip="Also show it in the menu bar itself (you can pin it from the Widget Center too)"/>
                                  </Grid>
+                                 <Grid Margin="0,4,0,0">
+                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                     <CheckBox x:Name="GlintShowAiBox" Content="Limites de IA (Claude / Codex)"/>
+                                     <CheckBox x:Name="GlintPinAiBox" Grid.Column="1" Content="Pin to bar" ToolTip="Also show it in the menu bar itself (you can pin it from the Widget Center too)"/>
+                                 </Grid>
                                  <Separator/>
                                  <Grid Style="{StaticResource Row}">
                                      <Grid.ColumnDefinitions>

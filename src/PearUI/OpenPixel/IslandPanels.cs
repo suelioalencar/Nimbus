@@ -18,6 +18,10 @@ namespace PearUI.OpenPixel;
 internal static class IslandUi
 {
     public static readonly Brush ObsidianFill = FrozenBrush(0xFF, 0x00, 0x00, 0x00);
+    /// <summary>The highlighted rim that marks the island against the bar.</summary>
+    public static readonly Brush RimBrush = FrozenBrush(0x5C, 0xFF, 0xFF, 0xFF);
+    /// <summary>The menu bar's dark glass colour, made opaque so the open island reads over any wallpaper.</summary>
+    public static Brush BarColourFill => FrozenBrush(0xF2, 0x1F, 0x1F, 0x23);
     public static readonly Brush PanelFill = FrozenBrush(0xF4, 0x0B, 0x0B, 0x0E);
     public static readonly Brush DefaultRim = FrozenBrush(0x28, 0xFF, 0xFF, 0xFF);
     public static readonly Brush DragRim = FrozenBrush(0xFF, 0x38, 0xBD, 0xF8);
