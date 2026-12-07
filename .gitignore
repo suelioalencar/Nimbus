@@ -3,6 +3,7 @@ obj/
 *.user
 .vs/
 dist/
+*.nimbus-backup
 *.pearui-backup
 native/PearHook/out/
 

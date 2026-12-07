@@ -2,7 +2,7 @@
 
 ## Our pledge
 
-We want PearUI to be a friendly, welcoming project for everyone, whatever their experience, background, identity or opinions. We pledge to make taking part a harassment-free experience.
+We want Nimbus to be a friendly, welcoming project for everyone, whatever their experience, background, identity or opinions. We pledge to make taking part a harassment-free experience.
 
 ## What we expect
 
