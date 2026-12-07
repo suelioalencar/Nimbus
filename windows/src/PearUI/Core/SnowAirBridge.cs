@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -334,6 +334,16 @@ public static class SnowAirBridge
         {
             if (!await EnsureRunningAsync(configuredPath)) return false;
 
+            // Current SnowAir ignores a posted WM_HOTKEY; pressing its own shortcut is what works. Wait for the click that got us here to end first.
+            var keys = ParseChord(GetConfiguredShortcut(tool));
+            if (keys != null)
+            {
+                await Task.Delay(120);
+                foreach (var k in keys) Win32.keybd_event(k, 0, 0, UIntPtr.Zero);
+                for (int i = keys.Length - 1; i >= 0; i--) Win32.keybd_event(keys[i], 0, 2 /* KEYEVENTF_KEYUP */, UIntPtr.Zero);
+                return true;
+            }
+
             IntPtr instanceHwnd = FindInstanceWindow();
             if (instanceHwnd == IntPtr.Zero) return false;
 
@@ -536,6 +546,37 @@ public static class SnowAirBridge
         SettingsStore.Current.SnowAirPinnedTools = list;
         SettingsStore.Save(raiseEvent: false);
         NotifyChanged();
+    }
+
+    /// <summary>"Ctrl+Shift+A", "Alt+V", "F1" → virtual keys, modifiers first. Null if the chord is empty or unknown.</summary>
+    internal static byte[] ParseChord(string chord)
+    {
+        if (string.IsNullOrWhiteSpace(chord)) return null;
+        var list = new List<byte>();
+        foreach (var raw in chord.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string p = raw.ToUpperInvariant();
+            byte vk = p switch
+            {
+                "CTRL" or "CONTROL" => 0x11,
+                "ALT" => 0x12,
+                "SHIFT" => 0x10,
+                "WIN" or "META" or "SUPER" => 0x5B,
+                "SPACE" => 0x20, "TAB" => 0x09, "ENTER" or "RETURN" => 0x0D, "ESC" or "ESCAPE" => 0x1B,
+                "PRINTSCREEN" or "PRTSC" or "PRINT" or "SNAPSHOT" => 0x2C,
+                "INSERT" or "INS" => 0x2D, "DELETE" or "DEL" => 0x2E, "HOME" => 0x24, "END" => 0x23,
+                "PAGEUP" or "PGUP" => 0x21, "PAGEDOWN" or "PGDN" => 0x22,
+                "UP" => 0x26, "DOWN" => 0x28, "LEFT" => 0x25, "RIGHT" => 0x27,
+                "`" or "~" => 0xC0, "-" => 0xBD, "=" => 0xBB, "[" => 0xDB, "]" => 0xDD, ";" => 0xBA, "'" => 0xDE, "," => 0xBC, "." => 0xBE, "/" => 0xBF, "\\" => 0xDC,
+                _ when p.Length == 1 && char.IsLetterOrDigit(p[0]) => (byte)p[0],
+                _ when p.Length >= 2 && p[0] == 'F' && int.TryParse(p[1..], out int f) && f is >= 1 and <= 24 => (byte)(0x6F + f),
+                _ when p.StartsWith("NUM") && p.Length == 4 && char.IsDigit(p[3]) => (byte)(0x60 + (p[3] - '0')),
+                _ => 0,
+            };
+            if (vk == 0) return null;
+            list.Add(vk);
+        }
+        return list.Count == 0 ? null : list.ToArray();
     }
 
     private static bool IsScreenCaptureTool(string toolId) =>
