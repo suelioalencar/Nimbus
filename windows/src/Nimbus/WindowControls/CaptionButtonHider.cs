@@ -46,6 +46,8 @@ public sealed class CaptionButtonHider : IDisposable
         if (ownerPid == (uint)Environment.ProcessId) return;
         // Store-app frames manage their own caption; leave them alone.
         if (Win32.GetClass(hwnd) == "ApplicationFrameWindow") return;
+        // Excluded apps (Revit and other CAD apps by default) repaint their whole frame on every style change: the screen flickered.
+        if (WindowHookInjector.IsExcludedWindow(hwnd)) { _changed.Add(hwnd); return; }
         long style = Win32.GetWindowLongPtr(hwnd, Win32.GWL_STYLE).ToInt64();
         if ((style & WS_CAPTION) != WS_CAPTION || (style & WS_SYSMENU) == 0) return;
 
