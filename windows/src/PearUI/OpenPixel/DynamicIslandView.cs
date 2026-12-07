@@ -479,6 +479,18 @@ public sealed class DynamicIslandView : UserControl
         _pill.MinWidth = Math.Min(CompactMinWidth, max);
     }
 
+    /// <summary>With an island on every display, reminders pop out only from the primary one.</summary>
+    private bool IsOnPrimaryScreen()
+    {
+        try
+        {
+            if (PresentationSource.FromVisual(this) == null) return false;
+            var p = PointToScreen(new Point(ActualWidth / 2, ActualHeight / 2));
+            return System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)p.X, (int)p.Y)).Primary;
+        }
+        catch { return true; }
+    }
+
     // ---- Expanding in place ----
 
     /// <summary>Expands (or collapses, when already expanded) the island: the same black shape grows into the card of the current mode.</summary>
@@ -993,7 +1005,7 @@ public sealed class DynamicIslandView : UserControl
 
     private void OnWellnessAlertTriggered(WellnessAlert alert) => Dispatcher.BeginInvoke(() =>
     {
-        if (alert == null || GameDetector.IsGameInFront() || !_attached)
+        if (alert == null || GameDetector.IsGameInFront() || !_attached || !IsOnPrimaryScreen())
             return;
 
         // The reminder comes out of the island itself: it expands showing the reminder.
