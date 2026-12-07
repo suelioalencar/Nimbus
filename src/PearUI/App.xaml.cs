@@ -411,7 +411,7 @@ public partial class App : Application
             {
                 if (_radialHotkeyId != 0) { _hotkeys.Unregister(_radialHotkeyId); _radialHotkeyId = 0; }
                 if (s.OpenPixelRadialConverterEnabled &&
-                    !_hotkeys.Register("Ctrl+Alt+Q", OpenPixel.RadialFileConverter.ShowForExplorerOrPicker, out _radialHotkeyId))
+                    !_hotkeys.Register("Win+Shift+Q", OpenPixel.RadialFileConverter.ShowForExplorerOrPicker, out _radialHotkeyId))
                 {
                     _radialHotkeyId = 0;
                 }
@@ -423,9 +423,9 @@ public partial class App : Application
                 if (_wallpaperHotkeyId != 0) { _hotkeys.Unregister(_wallpaperHotkeyId); _wallpaperHotkeyId = 0; }
                 if (s.OpenPixelHubEnabled)
                 {
-                    if (!_hotkeys.Register("Ctrl+Alt+C", OpenPixel.ColorPickerOverlay.Pick, out _colorPickerHotkeyId))
+                    if (!_hotkeys.Register("Win+Shift+C", OpenPixel.ColorPickerOverlay.Pick, out _colorPickerHotkeyId))
                         _colorPickerHotkeyId = 0;
-                    if (!_hotkeys.Register("Ctrl+Alt+W", OpenPixel.WallpaperPickerWindow.ShowOrFocus, out _wallpaperHotkeyId))
+                    if (!_hotkeys.Register("Win+Shift+W", OpenPixel.WallpaperPickerWindow.ShowOrFocus, out _wallpaperHotkeyId))
                         _wallpaperHotkeyId = 0;
                 }
             }

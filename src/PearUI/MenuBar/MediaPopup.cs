@@ -1616,7 +1616,7 @@ public sealed class MediaPopup : BarPopup
             SettingsStore.Save();
             RefreshQuickToggleChips();
         });
-        _radialChip = MakeQuickToggleChip("\uE7AD", "Radial Ctrl+Alt+Q", () =>
+        _radialChip = MakeQuickToggleChip("\uE7AD", "Radial Win+Shift+Q", () =>
         {
             SettingsStore.Current.OpenPixelRadialConverterEnabled = !SettingsStore.Current.OpenPixelRadialConverterEnabled;
             SettingsStore.Save();
@@ -3267,17 +3267,17 @@ public sealed class MediaPopup : BarPopup
             CloseMenu();
             OpenPixelLyricsWindow.ShowOrFocus();
         }));
-        stack.Children.Add(MakeToolCard("\uE7AD", "Radial File Converter (Ctrl+Alt+Q)", "Convert images, PDFs, JSON, Markdown & media", () =>
+        stack.Children.Add(MakeToolCard("\uE7AD", "Radial File Converter (Win+Shift+Q)", "Convert images, PDFs, JSON, Markdown & media", () =>
         {
             CloseMenu();
             RadialFileConverter.ShowForExplorerOrPicker();
         }));
-        stack.Children.Add(MakeToolCard("\uEF3C", "Color Picker (Ctrl+Alt+C)", "Screen pixel loupe & instant HEX copy", () =>
+        stack.Children.Add(MakeToolCard("\uEF3C", "Color Picker (Win+Shift+C)", "Screen pixel loupe & instant HEX copy", () =>
         {
             CloseMenu();
             ColorPickerOverlay.Pick();
         }));
-        stack.Children.Add(MakeToolCard("\uEB9F", "Desktop Wallpaper Picker (Ctrl+Alt+W)", "Browse & apply desktop wallpapers quickly", () =>
+        stack.Children.Add(MakeToolCard("\uEB9F", "Desktop Wallpaper Picker (Win+Shift+W)", "Browse & apply desktop wallpapers quickly", () =>
         {
             CloseMenu();
             WallpaperPickerWindow.ShowOrFocus();

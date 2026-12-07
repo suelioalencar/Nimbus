@@ -561,7 +561,7 @@
                                     </ComboBox>
                                 </Grid>
                                 <Separator/>
-                                <CheckBox x:Name="OpenPixelRadialConverterBox" Content="Radial File Converter on Ctrl+Alt+Q over a selected file in File Explorer"/>
+                                <CheckBox x:Name="OpenPixelRadialConverterBox" Content="Radial File Converter on Win+Shift+Q over a selected file in File Explorer"/>
                                 <Separator/>
                                 <Grid Style="{StaticResource Row}">
                                     <Grid.ColumnDefinitions>
