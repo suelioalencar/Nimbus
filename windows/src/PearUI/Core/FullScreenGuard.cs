@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using PearUI.Native;
 
@@ -29,6 +29,11 @@ public static class FullScreenGuard
     /// </summary>
     public static bool IsCaptureOverlay(IntPtr hwnd)
     {
+        // Task View / Win+Tab, Alt+Tab and the Start/search flyouts cover the screen too, but they are the shell's own overlays:
+        // hiding the bar and the Dock under them only makes the screen jump when they close.
+        if (Win32.GetClass(hwnd) is "XamlExplorerHostIslandWindow" or "MultitaskingViewFrame" or "ForegroundStaging"
+            or "TaskSwitcherWnd" or "Windows.UI.Core.CoreWindow" or "Shell_InputSwitchTopLevelWindow")
+            return true;
         try
         {
             Win32.GetWindowThreadProcessId(hwnd, out uint pid);
