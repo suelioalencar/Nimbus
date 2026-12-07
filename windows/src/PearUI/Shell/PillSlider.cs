@@ -13,7 +13,7 @@ namespace PearUI.Shell;
 /// </summary>
 public sealed class PillSlider : Grid
 {
-    private const double H = 26;
+    private const double H = 22;
 
     private readonly Border _track = new() { CornerRadius = new CornerRadius(H / 2) };
     private readonly Border _fill = new()
@@ -30,7 +30,7 @@ public sealed class PillSlider : Grid
     };
     private readonly TextBlock _icon = new()
     {
-        FontSize = 12.5, Width = H, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        FontSize = 11.5, Width = H, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false,
         Foreground = new SolidColorBrush(Color.FromRgb(0x6E, 0x6E, 0x73)),
     };

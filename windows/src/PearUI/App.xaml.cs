@@ -374,7 +374,8 @@ public partial class App : Application
         if (changed(x => x.MenuBarEnabled) || changed(x => x.MenuBarAllDisplays) || changed(x => x.MenuBarAutoHide)) Guard("menu bar", RebuildMenuBars);
 
         if (changed(x => x.DockEnabled) || changed(x => x.DockIconSize) || changed(x => x.DockMagnification)
-            || changed(x => x.DockMagnifiedSize) || changed(x => x.DockAutoHide) || changed(x => x.DockCornerRadius))
+            || changed(x => x.DockMagnifiedSize) || changed(x => x.DockAutoHide) || changed(x => x.DockCornerRadius)
+            || changed(x => x.DockPosition) || changed(x => x.DockFullEdge))
             Guard("dock", RebuildDock);
         else
             Guard("dock items", () => _dock?.RebuildItems()); // pins / running-apps / All Apps item
