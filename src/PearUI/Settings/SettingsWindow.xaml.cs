@@ -154,6 +154,17 @@ public partial class SettingsWindow : Shell.OverlayWindow
         SnowAirShowMenuBox.IsChecked = S.SnowAirShowMenuButton;
         SnowAirAutoStartBox.IsChecked = S.SnowAirAutoStart;
         RefreshSnowAirSection();
+        OpenPixelHubEnabledBox.IsChecked = S.OpenPixelHubEnabled;
+        OpenPixelLyricsBox.IsChecked = S.OpenPixelLyricsEnabled;
+        OpenPixelAlbumBackdropBox.IsChecked = S.OpenPixelAlbumBackdrop;
+        OpenPixelVisualizerBox.IsChecked = S.OpenPixelVisualizerEnabled;
+        OpenPixelEasySnapBox.IsChecked = S.OpenPixelEasySnapEnabled;
+        OpenPixelEasySnapPresetBox.SelectedIndex = 0;
+        foreach (ComboBoxItem i in OpenPixelEasySnapPresetBox.Items)
+            if (string.Equals((string)i.Content, S.OpenPixelEasySnapPreset, StringComparison.OrdinalIgnoreCase))
+                OpenPixelEasySnapPresetBox.SelectedItem = i;
+        OpenPixelRadialConverterBox.IsChecked = S.OpenPixelRadialConverterEnabled;
+        OpenPixelGitHubUserBox.Text = S.OpenPixelGitHubUser ?? "";
         MacIconsEnabledBox.IsChecked = S.MacIconsEnabled;
         foreach (ComboBoxItem i in IconStyleBox.Items) if ((string)i.Tag == IconStyles.Global) IconStyleBox.SelectedItem = i;
         MacIconsKeyBox.Password = S.MacIconsApiKey ?? "";
@@ -300,6 +311,19 @@ public partial class SettingsWindow : Shell.OverlayWindow
         {
             await SnowAirBridge.OpenSnowAirSettingsAsync(S.SnowAirExecutablePath);
         };
+        Bool(OpenPixelHubEnabledBox, v => S.OpenPixelHubEnabled = v);
+        Bool(OpenPixelLyricsBox, v => S.OpenPixelLyricsEnabled = v);
+        Bool(OpenPixelAlbumBackdropBox, v => S.OpenPixelAlbumBackdrop = v);
+        Bool(OpenPixelVisualizerBox, v => S.OpenPixelVisualizerEnabled = v);
+        Bool(OpenPixelEasySnapBox, v => S.OpenPixelEasySnapEnabled = v);
+        OpenPixelEasySnapPresetBox.SelectionChanged += (_, _) =>
+        {
+            if (_loading || OpenPixelEasySnapPresetBox.SelectedItem is not ComboBoxItem item) return;
+            S.OpenPixelEasySnapPreset = (string)item.Content;
+            Changed();
+        };
+        Bool(OpenPixelRadialConverterBox, v => S.OpenPixelRadialConverterEnabled = v);
+        OpenPixelGitHubUserBox.TextChanged += (_, _) => { if (_loading) return; S.OpenPixelGitHubUser = OpenPixelGitHubUserBox.Text.Trim(); Changed(); };
         IconStyleBox.SelectionChanged += async (_, _) =>
         {
             if (_loading || IconStyleBox.SelectedItem is not ComboBoxItem item) return;

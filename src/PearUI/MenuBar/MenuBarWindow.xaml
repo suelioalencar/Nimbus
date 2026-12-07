@@ -42,10 +42,19 @@
             <Button x:Name="InputButton" Style="{StaticResource BarButton}" Visibility="Collapsed" Click="Input_Click" ToolTip="Input method">
                 <TextBlock x:Name="InputText" FontSize="12.5" FontWeight="SemiBold" MinWidth="16" TextAlignment="Center" VerticalAlignment="Center"/>
             </Button>
-            <Button x:Name="MediaButton" Style="{StaticResource BarButton}" Visibility="Collapsed" Click="Media_Click" MaxWidth="220">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="MediaGlyph" Style="{StaticResource Icon}" Text="&#xE768;" FontSize="11" Margin="0,0,6,0"/>
-                    <TextBlock x:Name="MediaText" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center"/>
+            <Button x:Name="MediaButton" Style="{StaticResource BarButton}" Click="Media_Click" MaxWidth="260" ToolTip="OpenPixel Hub — Media, Lyrics, Mixer, Terminal, AI &amp; Tools">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="MediaArtBox" Width="16" Height="16" CornerRadius="3" ClipToBounds="True" Margin="0,0,6,0" Visibility="Collapsed" VerticalAlignment="Center">
+                        <Image x:Name="MediaArt" Stretch="UniformToFill"/>
+                    </Border>
+                    <TextBlock x:Name="MediaGlyph" Style="{StaticResource Icon}" Text="&#xE8D6;" FontSize="12" Margin="0,0,5,0"/>
+                    <TextBlock x:Name="MediaText" TextTrimming="CharacterEllipsis" FontSize="12" VerticalAlignment="Center" MaxWidth="185"/>
+                    <StackPanel x:Name="MediaViz" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed" Height="14">
+                        <Border x:Name="MediaViz0" Width="2.5" Height="4" CornerRadius="1.2" VerticalAlignment="Bottom" Margin="0,0,1.5,1" Background="{DynamicResource Brush.Accent}"/>
+                        <Border x:Name="MediaViz1" Width="2.5" Height="8" CornerRadius="1.2" VerticalAlignment="Bottom" Margin="0,0,1.5,1" Background="{DynamicResource Brush.Accent}"/>
+                        <Border x:Name="MediaViz2" Width="2.5" Height="6" CornerRadius="1.2" VerticalAlignment="Bottom" Margin="0,0,1.5,1" Background="{DynamicResource Brush.Accent}"/>
+                        <Border x:Name="MediaViz3" Width="2.5" Height="5" CornerRadius="1.2" VerticalAlignment="Bottom" Margin="0,0,0,1" Background="{DynamicResource Brush.Accent}"/>
+                    </StackPanel>
                 </StackPanel>
             </Button>
             <Button x:Name="MicButton" Style="{StaticResource BarButton}" Visibility="Collapsed" Click="Mic_Click" ToolTip="Microphone">

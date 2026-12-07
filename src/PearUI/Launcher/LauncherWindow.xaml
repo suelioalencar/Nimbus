@@ -76,7 +76,7 @@
             <TextBox x:Name="Query" Grid.Column="1" FontSize="20" BorderThickness="0" Background="Transparent"
                      Foreground="{DynamicResource Brush.Text}" CaretBrush="{DynamicResource Brush.Text}"
                      VerticalContentAlignment="Center" TextChanged="Query_TextChanged" PreviewKeyDown="Query_PreviewKeyDown"/>
-            <TextBlock x:Name="Placeholder" Grid.Column="1" Text="Search files, folders, apps, or type a path…" FontSize="20"
+            <TextBlock x:Name="Placeholder" Grid.Column="1" Text="Search files and folders on this PC, or type a path…" FontSize="20"
                        Foreground="{DynamicResource Brush.SecondaryText}" VerticalAlignment="Center" Margin="3,0,0,0"
                        IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
 

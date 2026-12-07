@@ -44,6 +44,7 @@ public partial class App : Application
     private WindowControls.CaptionButtonHider _captionHider;
     private WindowControls.WindowHookInjector _hookInjector;
     private int _allAppsHotkeyId;
+    private int _radialHotkeyId, _colorPickerHotkeyId, _wallpaperHotkeyId;
     private bool _glassApplied;
 
     private AppSettings _applied;
@@ -173,8 +174,7 @@ public partial class App : Application
             Efficiency.Changed += () => { if (_hotCorners != null) _hotCorners.Interval = Efficiency.Interval(Poll.HotCorners); };
         });
         Guard("window fitter", () => _windowFitter = new WindowFitter());
-        Guard("caption buttons", () => _captionHider = new WindowControls.CaptionButtonHider());
-        Guard("window controls hook", () => _hookInjector = new WindowControls.WindowHookInjector());
+        // Native Windows 11 Minimize/Maximize/Close buttons remain untouched on every window.
         Guard("window animations", WindowControls.WindowAnimator.Warm);
         Guard("window animation pictures", WindowControls.WindowAnimator.StartPriming);
 
@@ -391,26 +391,43 @@ public partial class App : Application
             }
 
         });
-        if (!initial && changed(x => x.HideWindowsCaptionButtons)) _captionHider?.Apply();
-
         Guard("window buttons", () =>
         {
-            if (changed(x => x.WindowControlsEnabled))
+            // Keep native Windows 11 Minimize/Maximize/Close buttons untouched on every window.
+            _trafficLights?.Close();
+            _trafficLights = null;
+        });
+
+        Guard("openpixel", () =>
+        {
+            if (changed(x => x.OpenPixelEasySnapEnabled))
             {
-                _trafficLights?.Close();
-                _trafficLights = null;
-                if (s.WindowControlsEnabled)
+                if (s.OpenPixelEasySnapEnabled) OpenPixel.EasySnapService.Instance.Start();
+                else OpenPixel.EasySnapService.Instance.Stop();
+            }
+
+            if (changed(x => x.OpenPixelRadialConverterEnabled))
+            {
+                if (_radialHotkeyId != 0) { _hotkeys.Unregister(_radialHotkeyId); _radialHotkeyId = 0; }
+                if (s.OpenPixelRadialConverterEnabled &&
+                    !_hotkeys.Register("Alt+Q", OpenPixel.RadialFileConverter.ShowForExplorerOrPicker, out _radialHotkeyId))
                 {
-                    _trafficLights = new TrafficLightsWindow();
-                    _trafficLights.Show();
+                    _radialHotkeyId = 0;
                 }
             }
 
-            if (changed(x => x.WindowControlsEnabled) || changed(x => x.InjectWindowControls) || changed(x => x.WindowControlsPosition)
-                || changed(x => string.Join(";", x.WindowControlsExcludedApps ?? new List<string>())))
-                _hookInjector?.Apply();
-            if (!initial && changed(x => x.WindowControlsPosition)) _trafficLights?.Follow();
-
+            if (changed(x => x.OpenPixelHubEnabled))
+            {
+                if (_colorPickerHotkeyId != 0) { _hotkeys.Unregister(_colorPickerHotkeyId); _colorPickerHotkeyId = 0; }
+                if (_wallpaperHotkeyId != 0) { _hotkeys.Unregister(_wallpaperHotkeyId); _wallpaperHotkeyId = 0; }
+                if (s.OpenPixelHubEnabled)
+                {
+                    if (!_hotkeys.Register("Ctrl+Alt+C", OpenPixel.ColorPickerOverlay.Pick, out _colorPickerHotkeyId))
+                        _colorPickerHotkeyId = 0;
+                    if (!_hotkeys.Register("Ctrl+Alt+W", OpenPixel.WallpaperPickerWindow.ShowOrFocus, out _wallpaperHotkeyId))
+                        _wallpaperHotkeyId = 0;
+                }
+            }
         });
         _applied = Clone(s);
     }
@@ -753,6 +770,14 @@ public partial class App : Application
         try { _startBlocker?.Dispose(); } catch { } // Windows key opens Start again
         try { _hookInjector?.Dispose(); } catch { } // takes the in-app buttons out of every app
         try { _captionHider?.Dispose(); } catch { } // gives every app its Windows buttons back
+        try { OpenPixel.EasySnapService.Instance.Dispose(); } catch { }
+        try
+        {
+            if (_radialHotkeyId != 0) { _hotkeys?.Unregister(_radialHotkeyId); _radialHotkeyId = 0; }
+            if (_colorPickerHotkeyId != 0) { _hotkeys?.Unregister(_colorPickerHotkeyId); _colorPickerHotkeyId = 0; }
+            if (_wallpaperHotkeyId != 0) { _hotkeys?.Unregister(_wallpaperHotkeyId); _wallpaperHotkeyId = 0; }
+        }
+        catch { }
         try
         {
             // Hand back windows Stage Manager tucked away (keeps the saved preference).

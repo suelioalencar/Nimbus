@@ -103,6 +103,9 @@ public partial class MenuBarWindow : OverlayWindow
         _clockTimer.Stop();
         _statusTimer.Stop();
         _fullScreenTimer.Stop();
+        _mediaVizTimer?.Stop();
+        try { _barLyricsCts?.Cancel(); _barLyricsCts?.Dispose(); } catch { }
+        _barLyricsCts = null;
         GameDetector.AboutToActivate -= OnGameAboutToActivate;
         _edgeTimer.Stop();
         CompositionTarget.Rendering -= OnSlideFrame;
@@ -409,6 +412,15 @@ public partial class MenuBarWindow : OverlayWindow
         try
         {
             if (MediaButton.Visibility != Visibility.Visible || ActualWidth <= 0) return;
+            bool hasText = !string.IsNullOrEmpty(MediaText.Text);
+            if (!hasText)
+            {
+                MediaText.Visibility = Visibility.Collapsed;
+                MediaGlyph.Margin = new Thickness(0);
+                MediaArtBox.Margin = MediaViz.Visibility == Visibility.Visible ? new Thickness(0, 0, 6, 0) : new Thickness(0);
+                return;
+            }
+
             MediaText.Visibility = Visibility.Visible;   // measure with the name in place
             var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
             LeftPanel.Measure(inf);
@@ -423,13 +435,22 @@ public partial class MenuBarWindow : OverlayWindow
             }
             else crowded = LeftPanel.DesiredSize.Width + RightPanel.DesiredSize.Width + 40 > ActualWidth;
             MediaText.Visibility = crowded ? Visibility.Collapsed : Visibility.Visible;
-            MediaGlyph.Margin = crowded ? new Thickness(0) : new Thickness(0, 0, 6, 0);
+            MediaGlyph.Margin = crowded ? new Thickness(0) : new Thickness(0, 0, 5, 0);
+            MediaArtBox.Margin = crowded && MediaViz.Visibility != Visibility.Visible ? new Thickness(0) : new Thickness(0, 0, 6, 0);
         }
         catch { }
     }
 
     private bool? _brightnessSupported;
     private bool _volumeSeen;
+
+    private DispatcherTimer _mediaVizTimer;
+    private double _vizPhase;
+    private double _vizSmoothedPeak;
+    private OpenPixel.RichMediaState _lastMediaState;
+    private IReadOnlyList<OpenPixel.LyricLine> _barLyrics = Array.Empty<OpenPixel.LyricLine>();
+    private string _barLyricsTrackKey = "";
+    private CancellationTokenSource _barLyricsCts;
 
     /// <summary>The microphone shows orange while an app records (and stays while it is muted), the camera green while one uses it.</summary>
     private void UpdatePrivacy(AppSettings s)
@@ -455,18 +476,213 @@ public partial class MenuBarWindow : OverlayWindow
         CameraButton.ToolTip = (camOff ? "Camera off for all apps" : "Camera") + (cam.Count > 0 ? " · in use by " + string.Join(", ", cam) : "");
     }
 
-    /// <summary>Now-playing item; also runs the instant a track or play state changes.</summary>
+    /// <summary>OpenPixel Hub dynamic pill: now-playing metadata, mini art, synced lyrics, and 4-bar audio visualizer.</summary>
     private async Task UpdateMediaAsync()
     {
-        var media = await SystemStatus.GetMediaAsync();
-        if (media != null && !string.IsNullOrWhiteSpace(media.Title))
+        if (!SettingsStore.Current.OpenPixelHubEnabled)
         {
-            MediaButton.Visibility = Visibility.Visible;
-            MediaGlyph.Text = media.Playing ? "" : "";
-            MediaText.Text = string.IsNullOrWhiteSpace(media.Artist) ? media.Title : $"{media.Title} — {media.Artist}";
+            MediaButton.Visibility = Visibility.Collapsed;
+            _mediaVizTimer?.Stop();
+            FitMedia();
+            return;
         }
-        else MediaButton.Visibility = Visibility.Collapsed;
+
+        MediaButton.Visibility = Visibility.Visible;
+        var state = await OpenPixel.OpenPixelMediaService.Instance.GetStateAsync();
+        _lastMediaState = state;
+
+        if (state != null && state.HasSession)
+        {
+            MediaArt.Source = state.AlbumArt;
+            MediaArtBox.Visibility = state.AlbumArt != null ? Visibility.Visible : Visibility.Collapsed;
+            MediaGlyph.Text = state.IsPlaying ? "\uE769" : "\uE768";
+            MediaGlyph.Visibility = state.AlbumArt == null ? Visibility.Visible : Visibility.Collapsed;
+
+            if (SettingsStore.Current.OpenPixelLyricsEnabled && state.IsPlaying)
+            {
+                if (!string.Equals(_barLyricsTrackKey, state.TrackKey, StringComparison.Ordinal))
+                {
+                    _barLyricsTrackKey = state.TrackKey ?? "";
+                    _barLyrics = Array.Empty<OpenPixel.LyricLine>();
+                    _ = FetchBarLyricsAsync(state);
+                }
+            }
+
+            UpdateBarMediaText(state);
+
+            if (state.IsPlaying)
+                _ = OpenPixel.OpenPixelMediaService.Instance.CheckAutoLoopAsync(state);
+
+            if (state.IsPlaying && SettingsStore.Current.OpenPixelVisualizerEnabled)
+            {
+                var barBrush = new SolidColorBrush(BoostColorForBar(state.DominantColor));
+                barBrush.Freeze();
+                MediaViz0.Background = barBrush;
+                MediaViz1.Background = barBrush;
+                MediaViz2.Background = barBrush;
+                MediaViz3.Background = barBrush;
+                MediaViz.Visibility = Visibility.Visible;
+                StartMediaVizTimer();
+            }
+            else
+            {
+                MediaViz.Visibility = Visibility.Collapsed;
+                _mediaVizTimer?.Stop();
+            }
+
+            string trackLabel = string.IsNullOrWhiteSpace(state.Artist)
+                ? state.Title
+                : $"{state.Title} — {state.Artist}";
+            MediaButton.ToolTip = string.IsNullOrWhiteSpace(trackLabel)
+                ? "OpenPixel Hub — Media, Lyrics, Mixer, Terminal, AI & Tools"
+                : $"{trackLabel}\nOpenPixel Hub";
+        }
+        else
+        {
+            _barLyricsTrackKey = "";
+            _barLyrics = Array.Empty<OpenPixel.LyricLine>();
+            try { _barLyricsCts?.Cancel(); } catch { }
+            MediaArt.Source = null;
+            MediaArtBox.Visibility = Visibility.Collapsed;
+            MediaViz.Visibility = Visibility.Collapsed;
+            _mediaVizTimer?.Stop();
+            MediaGlyph.Text = "\uE8D6";
+            MediaGlyph.Visibility = Visibility.Visible;
+            MediaText.Text = "";
+            MediaButton.ToolTip = "OpenPixel Hub";
+        }
+
         FitMedia();
+    }
+
+    private async Task FetchBarLyricsAsync(OpenPixel.RichMediaState state)
+    {
+        try { _barLyricsCts?.Cancel(); _barLyricsCts?.Dispose(); } catch { }
+        _barLyricsCts = new CancellationTokenSource();
+        var ct = _barLyricsCts.Token;
+        string key = state.TrackKey ?? "";
+
+        try
+        {
+            var lines = await OpenPixel.OpenPixelMediaService.Instance.GetLyricsAsync(state, ct);
+            if (ct.IsCancellationRequested || !string.Equals(_barLyricsTrackKey, key, StringComparison.Ordinal))
+                return;
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (!string.Equals(_barLyricsTrackKey, key, StringComparison.Ordinal)) return;
+                _barLyrics = lines ?? Array.Empty<OpenPixel.LyricLine>();
+                if (_lastMediaState != null && _lastMediaState.HasSession)
+                {
+                    UpdateBarMediaText(_lastMediaState);
+                    FitMedia();
+                }
+            });
+        }
+        catch { }
+    }
+
+    private void UpdateBarMediaText(OpenPixel.RichMediaState state)
+    {
+        if (state == null || !state.HasSession)
+        {
+            MediaText.Text = "";
+            return;
+        }
+
+        if (SettingsStore.Current.OpenPixelLyricsEnabled && state.IsPlaying && _barLyrics.Count > 0)
+        {
+            double livePosSec = state.Position.TotalSeconds;
+            if (state.TimelineUpdatedAt > DateTimeOffset.MinValue)
+            {
+                double elapsed = (DateTimeOffset.UtcNow - state.TimelineUpdatedAt).TotalSeconds;
+                if (elapsed > 0 && elapsed < 21600) livePosSec += elapsed;
+            }
+            int idx = OpenPixel.OpenPixelMediaService.GetActiveLyricIndex(_barLyrics, livePosSec);
+            if (idx >= 0 && idx < _barLyrics.Count && !string.IsNullOrWhiteSpace(_barLyrics[idx].Text))
+            {
+                string lyricText = $"♪ {_barLyrics[idx].Text}";
+                if (!string.Equals(MediaText.Text, lyricText, StringComparison.Ordinal))
+                    MediaText.Text = lyricText;
+                return;
+            }
+        }
+
+        string fallback = string.IsNullOrWhiteSpace(state.Artist)
+            ? (string.IsNullOrWhiteSpace(state.Title) ? "Now Playing" : state.Title)
+            : $"{state.Title} — {state.Artist}";
+        if (!string.Equals(MediaText.Text, fallback, StringComparison.Ordinal))
+            MediaText.Text = fallback;
+    }
+
+    private void StartMediaVizTimer()
+    {
+        if (_mediaVizTimer == null)
+        {
+            _mediaVizTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+            _mediaVizTimer.Tick += (_, _) => TickMediaVisualizer();
+        }
+        if (!_mediaVizTimer.IsEnabled)
+            _mediaVizTimer.Start();
+    }
+
+    private void TickMediaVisualizer()
+    {
+        if (!IsVisible || MediaViz.Visibility != Visibility.Visible)
+        {
+            _mediaVizTimer?.Stop();
+            return;
+        }
+
+        float peak = OpenPixel.OpenPixelMediaService.Instance.GetRenderPeakLevel();
+        _vizSmoothedPeak = _vizSmoothedPeak * 0.55 + Math.Clamp(peak, 0f, 1f) * 0.45;
+        _vizPhase += 0.42;
+
+        double energy = 0.28 + Math.Min(1.0, _vizSmoothedPeak * 1.45) * 0.72;
+        Border[] bars = { MediaViz0, MediaViz1, MediaViz2, MediaViz3 };
+        for (int i = 0; i < bars.Length; i++)
+        {
+            double wave = 0.5 + 0.5 * Math.Sin(_vizPhase * (1.0 + i * 0.17) + i * 1.35);
+            bars[i].Height = Math.Clamp(3.0 + wave * 10.0 * energy, 2.5, 13.0);
+        }
+
+        if (_lastMediaState is { HasSession: true, IsPlaying: true } &&
+            SettingsStore.Current.OpenPixelLyricsEnabled && _barLyrics.Count > 0)
+        {
+            UpdateBarMediaText(_lastMediaState);
+        }
+    }
+
+    private static Color BoostColorForBar(Color c)
+    {
+        double r = c.R / 255.0, g = c.G / 255.0, b = c.B / 255.0;
+        double max = Math.Max(r, Math.Max(g, b));
+        double min = Math.Min(r, Math.Min(g, b));
+        double lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+        // Ensure enough vibrancy and contrast against both light and dark bars
+        if (max - min < 0.12)
+            return ThemeManager.Accent;
+
+        if (ThemeManager.IsDark && lum < 0.48)
+        {
+            double boost = Math.Min(2.2, 0.58 / Math.Max(0.15, lum));
+            r = Math.Min(1.0, r * boost + 0.08);
+            g = Math.Min(1.0, g * boost + 0.08);
+            b = Math.Min(1.0, b * boost + 0.08);
+        }
+        else if (!ThemeManager.IsDark && lum > 0.62)
+        {
+            double scale = 0.46 / lum;
+            r *= scale;
+            g *= scale;
+            b *= scale;
+        }
+
+        return Color.FromRgb(
+            (byte)Math.Clamp(r * 255.0, 0, 255),
+            (byte)Math.Clamp(g * 255.0, 0, 255),
+            (byte)Math.Clamp(b * 255.0, 0, 255));
     }
 
     private void OnMediaChanged() => Dispatcher.BeginInvoke(async () => { try { await UpdateMediaAsync(); } catch { } });

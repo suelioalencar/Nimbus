@@ -150,13 +150,15 @@
                             <Separator/>
                             <CheckBox x:Name="FinderBox" Content="Win+E opens Finder instead of File Explorer"/>
                             <TextBlock Style="{StaticResource Hint}" Text="Finder is PearUI's own file browser, styled after the Mac one: a sidebar with your folders and drives, icon and list views, a path bar, search, and Quick Look on Space. Win+E opens it and hides it again when it is in front. Turn this off to get the Windows File Explorer back on Win+E."/>
-                            <Separator/>
-                            <CheckBox x:Name="WindowButtonsBox" Content="Mac window buttons: red, yellow and green on every window"/>
-                            <TextBlock Style="{StaticResource Hint}" Text="Replaces the Windows minimize, maximize and close buttons at the top right of each window with the Mac ones. Turn this off to get the Windows buttons back."/>
-                            <CheckBox x:Name="WindowButtonsInAppBox" Content="Put them inside each app (recommended)" Margin="22,6,0,0"/>
-                            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,0" Text="Loads a small helper into ordinary apps so every window gets the buttons, not only the one in front. Games are never touched. If an app misbehaves, turn this off for a simpler overlay on the front window only."/>
-                            <CheckBox x:Name="WindowAnimationsBox" Content="Animate closing and minimizing" Margin="22,6,0,0"/>
-                            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,0" Text="Closing fades the window out; minimizing pulls it into its Dock icon like the genie effect on a Mac. Turn this off if it ever feels slow."/>
+                            <StackPanel Visibility="Collapsed">
+                                <Separator/>
+                                <CheckBox x:Name="WindowButtonsBox" Content="Mac window buttons: red, yellow and green on every window"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Replaces the Windows minimize, maximize and close buttons at the top right of each window with the Mac ones. Turn this off to get the Windows buttons back."/>
+                                <CheckBox x:Name="WindowButtonsInAppBox" Content="Put them inside each app (recommended)" Margin="22,6,0,0"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,0" Text="Loads a small helper into ordinary apps so every window gets the buttons, not only the one in front. Games are never touched. If an app misbehaves, turn this off for a simpler overlay on the front window only."/>
+                                <CheckBox x:Name="WindowAnimationsBox" Content="Animate closing and minimizing" Margin="22,6,0,0"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,0" Text="Closing fades the window out; minimizing pulls it into its Dock icon like the genie effect on a Mac. Turn this off if it ever feels slow."/>
+                            </StackPanel>
                             <Separator/>
                             <CheckBox x:Name="ShakeToFindCursor" Content="Shake the mouse to find the pointer"/>
                             <TextBlock Style="{StaticResource Hint}" Text="Wiggle the mouse back and forth quickly and the pointer grows so it is easy to spot."/>
@@ -468,6 +470,49 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
+                    <TextBlock Text="OPENPIXEL" Style="{StaticResource GroupLabel}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="OpenPixelHubEnabledBox" Content="Enable OpenPixel Hub in the menu bar"/>
+                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=OpenPixelHubEnabledBox}">
+                                <Separator/>
+                                <CheckBox x:Name="OpenPixelLyricsBox" Content="Show live synced lyrics (LRCLIB)"/>
+                                <Separator/>
+                                <CheckBox x:Name="OpenPixelAlbumBackdropBox" Content="Album-color dynamic gradient backdrop"/>
+                                <Separator/>
+                                <CheckBox x:Name="OpenPixelVisualizerBox" Content="Animated 4-bar audio visualizer in the menu bar"/>
+                                <Separator/>
+                                <CheckBox x:Name="OpenPixelEasySnapBox" Content="Easy Snap: hold Shift while dragging a window to snap into zones"/>
+                                <Grid Style="{StaticResource Row}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Easy Snap layout" VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="OpenPixelEasySnapPresetBox" Grid.Column="1" MinWidth="160" VerticalAlignment="Center" Style="{StaticResource MacCombo}">
+                                        <ComboBoxItem Content="PriorityGrid"/>
+                                        <ComboBoxItem Content="Columns2"/>
+                                        <ComboBoxItem Content="Columns3"/>
+                                        <ComboBoxItem Content="Grid2x2"/>
+                                        <ComboBoxItem Content="FocusCenter"/>
+                                        <ComboBoxItem Content="Rows2"/>
+                                    </ComboBox>
+                                </Grid>
+                                <Separator/>
+                                <CheckBox x:Name="OpenPixelRadialConverterBox" Content="Radial File Converter on Alt+Q over a selected file in File Explorer"/>
+                                <Separator/>
+                                <Grid Style="{StaticResource Row}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="GitHub username (for contribution graph)" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="OpenPixelGitHubUserBox" Grid.Column="1" Width="180" Padding="6,3" VerticalAlignment="Center"
+                                             Background="{DynamicResource Brush.GlassCard}" Foreground="{DynamicResource Brush.Text}" BorderBrush="{DynamicResource Brush.Separator}"/>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- ================= Dock ================= -->
@@ -622,7 +667,7 @@
                                 </ComboBox>
                             </Grid>
                             <Separator/>
-                            <CheckBox x:Name="LauncherSearchFiles" Content="Include files from your user folder (Windows Search index)"/>
+                            <CheckBox x:Name="LauncherSearchFiles" Content="Index files and folders across all fixed drives (Universal Search)"/>
                             <Separator/>
                             <CheckBox x:Name="LauncherShowPreview" Content="Show live file preview panel in search results"/>
                             <Separator/>

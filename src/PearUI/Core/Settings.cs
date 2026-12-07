@@ -103,6 +103,18 @@ public class AppSettings
     public string SnowAirExecutablePath { get; set; } = "";
     public List<string> SnowAirPinnedTools { get; set; } = new() { "capture", "record", "ocr" };
 
+    // OpenPixel integration
+    public bool OpenPixelHubEnabled { get; set; } = true;
+    public bool OpenPixelLyricsEnabled { get; set; } = true;
+    public bool OpenPixelAlbumBackdrop { get; set; } = true;
+    public bool OpenPixelVisualizerEnabled { get; set; } = true;
+    public string OpenPixelProgressStyle { get; set; } = "Wave";
+    public bool OpenPixelMediaLoop { get; set; }
+    public bool OpenPixelEasySnapEnabled { get; set; } = true;
+    public string OpenPixelEasySnapPreset { get; set; } = "PriorityGrid";
+    public bool OpenPixelRadialConverterEnabled { get; set; } = true;
+    public string OpenPixelGitHubUser { get; set; } = "";
+
     // macOS-style icons from macOSicons.com (each person uses their own free API key)
     /// <summary>"Original", "BigSur" (rounded-square tiles) or "WhiteSur" (the WhiteSur icon theme) for every app. New installs start with BigSur.</summary>
     public string IconStyle { get; set; } = "BigSur";
@@ -202,25 +214,25 @@ public class AppSettings
     public int SettingsVersion { get; set; }
 
     // Windows
-    public bool WindowControlsEnabled { get; set; } = true;
+    public bool WindowControlsEnabled { get; set; } = false;
     /// <summary>"Auto" follows the window's caption buttons. "Left" and "Right" request a fixed side.</summary>
     public string WindowControlsPosition { get; set; } = "Auto";
     /// <summary>
     /// Draw the buttons from inside each app (a small DLL PearUI loads into ordinary apps), so every window has them, not only the
     /// active one. Needs <see cref="WindowControlsEnabled"/>. Games are never touched.
     /// </summary>
-    public bool InjectWindowControls { get; set; } = true;
+    public bool InjectWindowControls { get; set; } = false;
     /// <summary>Program names (for example "obs64.exe") that never get in-app buttons.</summary>
     public List<string> WindowControlsExcludedApps { get; set; } = new();
     /// <summary>Animate closing and minimising with the window buttons: a fade on close, a genie into the Dock on minimise.</summary>
-    public bool WindowAnimations { get; set; } = true;
+    public bool WindowAnimations { get; set; } = false;
     /// <summary>
     /// Efficiency mode: "Auto" (while Windows' Energy Saver is on), "On" or "Off". While it is on, PearUI checks things
     /// less often, refreshes widgets less often, skips window animations, and asks Windows for EcoQoS.
     /// </summary>
     public string EfficiencyMode { get; set; } = "Auto";
     /// <summary>Hide the standard Windows minimize / maximize / close buttons.</summary>
-    public bool HideWindowsCaptionButtons { get; set; }
+    public bool HideWindowsCaptionButtons { get; set; } = false;
     /// <summary>Keep app windows out of the menu bar / Dock / Stage Manager area.</summary>
     public bool KeepWindowsClear { get; set; } = true;
 }
@@ -269,7 +281,7 @@ public static class SettingsStore
     }
 
     /// <summary>Bump when a default changes in a way that existing settings files must follow (see <see cref="Migrate"/>).</summary>
-    private const int CurrentVersion = 3;
+    private const int CurrentVersion = 100;
 
     /// <summary>
     /// A new default only reaches people who have no settings file yet: everyone upgrading keeps the value an older version saved.
@@ -301,6 +313,15 @@ public static class SettingsStore
         // v3: the old "Right" setting meant replacing Windows' buttons. Follow them on mirrored windows too.
         if (Current.SettingsVersion < 3 && Current.WindowControlsPosition == "Right")
             Current.WindowControlsPosition = "Auto";
+
+        // v100: Restore native Windows window buttons by default and disable Mac window control injection/animations.
+        if (Current.SettingsVersion < 100)
+        {
+            Current.WindowControlsEnabled = false;
+            Current.InjectWindowControls = false;
+            Current.HideWindowsCaptionButtons = false;
+            Current.WindowAnimations = false;
+        }
 
         Current.SettingsVersion = CurrentVersion;
         Save(raiseEvent: false);
