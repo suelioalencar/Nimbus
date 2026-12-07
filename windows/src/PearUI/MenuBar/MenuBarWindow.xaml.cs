@@ -53,7 +53,8 @@ public partial class MenuBarWindow : OverlayWindow
         InitTitleBarDrag();
         LogoButton.MouseEnter += Title_MouseEnter;
         AppNameButton.MouseEnter += Title_MouseEnter;
-        SizeChanged += (_, _) => { FitMedia(); PlaceClock(SettingsStore.Current); };
+        SizeChanged += (_, _) => { FitIsland(); FitMedia(); PlaceClock(SettingsStore.Current); };
+        IslandHost.SizeChanged += (_, _) => PlaceClock(SettingsStore.Current);
         Loaded += OnLoaded;
         Closed += OnClosed;
     }
@@ -116,6 +117,7 @@ public partial class MenuBarWindow : OverlayWindow
         BackgroundAppService.PinsChanged -= RebuildPinnedApps;
         DisposeSnowAirItems();
         DisposeGlintWidgets();
+        DisposeIsland();
         ItemsChanged -= ApplyItemLayout;
         _appBar?.Dispose();
     }
@@ -317,7 +319,7 @@ public partial class MenuBarWindow : OverlayWindow
         double clock = CenteredClockWidth;
         double right = RightPanel.ActualWidth + RightPanel.Margin.Left + RightPanel.Margin.Right;
         if (!inCenter) right -= ClockButton.ActualWidth + ClockButton.Margin.Left + ClockButton.Margin.Right;
-        bool center = s.ClockCentered && ClockText.ActualWidth > 0 && ClockPlacement.FitsCentered(ActualWidth, right, clock);
+        bool center = ClockWantsCenter && ClockText.ActualWidth > 0 && ClockPlacement.FitsCentered(ActualWidth, right, clock);
 
         if (center != inCenter)
         {
@@ -329,11 +331,12 @@ public partial class MenuBarWindow : OverlayWindow
         }
 
         double limit = center ? ClockPlacement.LeftLimit(ActualWidth, clock, LeftPanel.Margin.Left) : double.PositiveInfinity;
+        limit = Math.Min(limit, IslandLeftLimit());   // the app menus stop short of the island
         if (LeftPanel.MaxWidth != limit)
         {
             LeftPanel.MaxWidth = limit;
             // a capped panel left on Stretch would sit centred in its column
-            LeftPanel.HorizontalAlignment = center ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+            LeftPanel.HorizontalAlignment = double.IsPositiveInfinity(limit) ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         }
     }
 
@@ -374,6 +377,7 @@ public partial class MenuBarWindow : OverlayWindow
     {
         var s = SettingsStore.Current;
         ClipboardButton.Visibility = s.ClipboardHistory ? Visibility.Visible : Visibility.Collapsed;
+        RefreshIsland();
         UpdateExternalItems();
         UpdateSnowAirItems();
         UpdateGlintWidgets();
@@ -448,7 +452,7 @@ public partial class MenuBarWindow : OverlayWindow
             LeftPanel.Measure(inf);
             RightPanel.Measure(inf);
             bool crowded;
-            if (SettingsStore.Current.ClockCentered)
+            if (ClockWantsCenter)
             {
                 // the song's name gives way first, so the clock can stay in the middle
                 double right = RightPanel.DesiredSize.Width;
@@ -501,9 +505,9 @@ public partial class MenuBarWindow : OverlayWindow
     /// <summary>OpenPixel Hub dynamic pill: now-playing metadata, mini art, synced lyrics, and 4-bar audio visualizer.</summary>
     private async Task UpdateMediaAsync()
     {
-        if (!SettingsStore.Current.OpenPixelHubEnabled || (SettingsStore.Current.DynamicIslandEnabled && App.Instance != null))
+        if (!SettingsStore.Current.OpenPixelHubEnabled || _island != null)
         {
-            // The Dynamic Island (top-centre pill) replaces this button while it is on.
+            // The Dynamic Island (the notch in this bar) replaces this button while this bar hosts it.
             MediaButton.Visibility = Visibility.Collapsed;
             _mediaVizTimer?.Stop();
             FitMedia();
@@ -911,6 +915,8 @@ public partial class MenuBarWindow : OverlayWindow
     }
 
     private void Background_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(BackgroundButton, () => new BackgroundAppsPopup());
+
+    private void WidgetCenter_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(WidgetCenterButton, () => new WidgetCenterPopup());
 
     private void Media_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(MediaButton, () => new MediaPopup());
 
