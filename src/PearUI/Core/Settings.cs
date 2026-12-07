@@ -119,6 +119,8 @@ public class AppSettings
     public bool DynamicIslandEnabled { get; set; } = true;
     public bool IslandOnRight { get; set; }
     public bool WellnessRemindersEnabled { get; set; } = true;
+    /// <summary>When each reminder is next due, so restarting PearUI doesn't start every countdown over.</summary>
+    public Dictionary<string, DateTime> WellnessNextDue { get; set; } = new();
     public int WellnessWaterMinutes { get; set; } = 45;
     public int WellnessPostureMinutes { get; set; } = 30;
     public int WellnessEyesMinutes { get; set; } = 20;
