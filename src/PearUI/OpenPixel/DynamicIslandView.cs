@@ -389,7 +389,7 @@ public sealed class DynamicIslandView : UserControl
 
         _pillClip = new Border
         {
-            CornerRadius = new CornerRadius(0, 0, 13, 13),
+            CornerRadius = new CornerRadius(12),
             ClipToBounds = true,
             Child = pillInner,
         };
@@ -399,9 +399,10 @@ public sealed class DynamicIslandView : UserControl
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Stretch,
+            Margin = new Thickness(0, 3, 0, 3),   // an island: it floats inside the bar, clear of both edges
             MinWidth = CompactMinWidth,
             MaxWidth = CompactMaxWidth,
-            CornerRadius = new CornerRadius(0, 0, 13, 13),
+            CornerRadius = new CornerRadius(12),
             Background = ObsidianFill,
             AllowDrop = true,
             Cursor = Cursors.Hand,
@@ -418,9 +419,7 @@ public sealed class DynamicIslandView : UserControl
         var shR = IslandShape.MakeShoulder(false);
         Grid.SetColumn(_pill, 1);
         Grid.SetColumn(shR, 2);
-        _root.Children.Add(shL);
         _root.Children.Add(_pill);
-        _root.Children.Add(shR);
         Content = _root;
 
         HookPillInteractions();
@@ -522,29 +521,25 @@ public sealed class DynamicIslandView : UserControl
             e.Handled = true;
         };
 
+        // Click = expand. Drag down = next column. No mouse capture: the bar's window loses it mid-click.
         _pill.PreviewMouseLeftButtonDown += (_, e) =>
         {
             if (IslandUi.IsInteractiveSource(e.OriginalSource as DependencyObject))
                 return;
-
             _pressPt = e.GetPosition(_pill);
             _isPressingPill = true;
             _swipedThisPress = false;
-            _pill.CaptureMouse();
             e.Handled = true;   // the bar's empty part drags the window in front; the island must not
         };
 
         _pill.PreviewMouseMove += (_, e) =>
         {
-            if (!_isPressingPill || _swipedThisPress || e.LeftButton != MouseButtonState.Pressed)
-                return;
-
+            if (!_isPressingPill || _swipedThisPress) return;
+            if (e.LeftButton != MouseButtonState.Pressed) { _isPressingPill = false; return; }
             var pos = e.GetPosition(_pill);
             if (pos.Y - _pressPt.Y >= 10.0)
             {
                 _swipedThisPress = true;
-                _isPressingPill = false;
-                if (_pill.IsMouseCaptured) _pill.ReleaseMouseCapture();
                 ManualLockUntil = DateTime.UtcNow.AddSeconds(30);
                 CycleMode(1);
             }
@@ -552,25 +547,24 @@ public sealed class DynamicIslandView : UserControl
 
         _pill.PreviewMouseLeftButtonUp += (_, e) =>
         {
-            if (_pill.IsMouseCaptured) _pill.ReleaseMouseCapture();
-
-            if (!_isPressingPill)
-            {
-                _swipedThisPress = false;
-                return;
-            }
-
+            bool pressed = _isPressingPill, swiped = _swipedThisPress;
             _isPressingPill = false;
-            var pos = e.GetPosition(_pill);
-            double dist = (pos - _pressPt).Length;
-            bool wasSwipe = _swipedThisPress;
             _swipedThisPress = false;
-
-            if (!wasSwipe && dist < 8.0)
-                ToggleExpanded();
+            if (!pressed) return;
+            e.Handled = true;
+            if (!swiped) ToggleExpanded();
         };
 
-        _pill.LostMouseCapture += (_, _) => _isPressingPill = false;
+        // Releasing below the island after a drag still counts as the end of the press.
+        _pill.MouseLeave += (_, e) =>
+        {
+            if (_isPressingPill && !_swipedThisPress && e.LeftButton == MouseButtonState.Pressed && e.GetPosition(_pill).Y > _pill.ActualHeight)
+            {
+                _swipedThisPress = true;
+                ManualLockUntil = DateTime.UtcNow.AddSeconds(30);
+                CycleMode(1);
+            }
+        };
 
         // Drag-and-drop File Hub directly on the pill
         _pill.PreviewDragEnter += OnPillDragEnterOrOver;
