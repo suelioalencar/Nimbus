@@ -77,8 +77,18 @@ jobs:
           path: dist/PearUI-Portable-*.zip
 
       # Code signing by SignPath (tagged builds only, when SIGNPATH_API_TOKEN secret is configured).
+      - name: Check SignPath configuration
+        id: signcheck
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          $enabled = if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_TOKEN)) { 'false' } else { 'true' }
+          "enabled=$enabled" >> $env:GITHUB_OUTPUT
+
       - name: Sign installer with SignPath
-        if: github.ref_type == 'tag' && secrets.SIGNPATH_API_TOKEN != ''
+        if: github.ref_type == 'tag' && steps.signcheck.outputs.enabled == 'true'
         uses: signpath/github-action-submit-signing-request@v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -90,7 +100,7 @@ jobs:
           output-artifact-directory: dist-signed
 
       - name: Upload signed installer
-        if: github.ref_type == 'tag' && secrets.SIGNPATH_API_TOKEN != ''
+        if: github.ref_type == 'tag' && steps.signcheck.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: PearUI-Setup-signed
