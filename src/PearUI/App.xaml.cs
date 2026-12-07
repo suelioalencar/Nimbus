@@ -411,7 +411,7 @@ public partial class App : Application
             {
                 if (_radialHotkeyId != 0) { _hotkeys.Unregister(_radialHotkeyId); _radialHotkeyId = 0; }
                 if (s.OpenPixelRadialConverterEnabled &&
-                    !_hotkeys.Register("Alt+Q", OpenPixel.RadialFileConverter.ShowForExplorerOrPicker, out _radialHotkeyId))
+                    !_hotkeys.Register("Ctrl+Alt+Q", OpenPixel.RadialFileConverter.ShowForExplorerOrPicker, out _radialHotkeyId))
                 {
                     _radialHotkeyId = 0;
                 }

@@ -35,8 +35,7 @@ public sealed class DynamicIslandView : UserControl
     public const double SqueezedMinWidth = 140;
 
     private static readonly Brush ObsidianFill = IslandUi.ObsidianFill;
-    private static readonly Brush DefaultRim = IslandUi.DefaultRim;
-    private static readonly Brush DragRim = IslandUi.DragRim;
+    private static readonly Brush DragFill = IslandUi.FrozenBrush(0xFF, 0x06, 0x1B, 0x26);
     private static readonly Brush DotActiveBrush = Brushes.White;
     private static readonly Brush DotInactiveBrush = IslandUi.FrozenBrush(0x4A, 0xFF, 0xFF, 0xFF);
     private static readonly Brush CyanAccent = IslandUi.CyanAccent;
@@ -46,8 +45,8 @@ public sealed class DynamicIslandView : UserControl
     private static SolidColorBrush FrozenBrush(byte a, byte r, byte g, byte b) => IslandUi.FrozenBrush(a, r, g, b);
 
     // Survives the bar being rebuilt (display changes, settings): the mode the user picked and the "do not auto-switch" lock.
-    private static PillMode Mode = PillMode.Music;
-    private static DateTime ManualLockUntil = DateTime.MinValue;
+    internal static PillMode Mode = PillMode.Music;
+    internal static DateTime ManualLockUntil = DateTime.MinValue;
 
     private readonly DispatcherTimer _tickTimer;
     private readonly DispatcherTimer _dragLeaveTimer;
@@ -97,7 +96,7 @@ public sealed class DynamicIslandView : UserControl
     private int _tickCount;
     private bool _hiddenForGame;
     private bool _attached;
-    private BarPopup _openPopup;
+    private readonly Grid _root;
 
     private RichMediaState _mediaState = new();
     private string _currentTrackKey = "";
@@ -107,7 +106,7 @@ public sealed class DynamicIslandView : UserControl
     private double _vizPhase;
 
     /// <summary>True while a drag hovers the island or the dropped-files tray is open: no automatic mode switching then.</summary>
-    private bool Busy => _isDragTarget || _openPopup is IslandTrayPopup;
+    private bool Busy => _isDragTarget || IslandExpandedWindow.IsOpen;
 
     public DynamicIslandView()
     {
@@ -324,7 +323,7 @@ public sealed class DynamicIslandView : UserControl
             }
             else
             {
-                ShowAnchoredHub("Shelf");
+                Expand(PillMode.FileHub, null, 0);
             }
         };
 
@@ -345,7 +344,7 @@ public sealed class DynamicIslandView : UserControl
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, 2),
+            Margin = new Thickness(0, 0, 0, -3),
             IsHitTestVisible = false,
         };
         for (int i = 0; i < _modeDots.Length; i++)
@@ -395,7 +394,7 @@ public sealed class DynamicIslandView : UserControl
             Child = pillInner,
         };
 
-        // A notch: it grows out of the bar at y = 0 and is as tall as the bar, with rounded bottom corners.
+        // A notch: it grows out of the bar at y = 0 and is as tall as the bar, with rounded bottom corners. No rim: it is part of the bar.
         _pill = new Border
         {
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -404,14 +403,25 @@ public sealed class DynamicIslandView : UserControl
             MaxWidth = CompactMaxWidth,
             CornerRadius = new CornerRadius(0, 0, 13, 13),
             Background = ObsidianFill,
-            BorderBrush = DefaultRim,
-            BorderThickness = new Thickness(1, 0, 1, 1),
             AllowDrop = true,
             Cursor = Cursors.Hand,
             SnapsToDevicePixels = true,
             Child = _pillClip,
         };
-        Content = _pill;
+
+        // Concave shoulders melt the top corners into the bar, like a real notch.
+        _root = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Stretch };
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(IslandShape.Shoulder) });
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(IslandShape.Shoulder) });
+        var shL = IslandShape.MakeShoulder(true);
+        var shR = IslandShape.MakeShoulder(false);
+        Grid.SetColumn(_pill, 1);
+        Grid.SetColumn(shR, 2);
+        _root.Children.Add(shL);
+        _root.Children.Add(_pill);
+        _root.Children.Add(shR);
+        Content = _root;
 
         HookPillInteractions();
 
@@ -456,67 +466,50 @@ public sealed class DynamicIslandView : UserControl
         WellnessReminderService.Instance.AlertTriggered -= OnWellnessAlertTriggered;
         IslandShelfService.Instance.Changed -= OnShelfChanged;
         try { _lyricsCts?.Cancel(); _lyricsCts?.Dispose(); } catch { }
-        try { _openPopup?.CloseMenu(); } catch { }
-        _openPopup = null;
+        IslandExpandedWindow.CollapseCurrent();
         if (ReferenceEquals(Current, this)) Current = null;
     }
 
     /// <summary>The widest the island may be (the bar leaves room for its status items on both sides); it shrinks to its minimum when space is short.</summary>
     public void SetAvailableWidth(double width)
     {
-        double max = Math.Clamp(width, SqueezedMinWidth, CompactMaxWidth);
+        double max = Math.Clamp(width - 2 * IslandShape.Shoulder, SqueezedMinWidth, CompactMaxWidth);
         _pill.MaxWidth = max;
         _pill.MinWidth = Math.Min(CompactMinWidth, max);
     }
 
-    /// <summary>Bottom-centre of the island in screen pixels: where the panels under it attach.</summary>
-    private bool TryGetAnchor(out int centerX, out int bottomY)
+    // ---- Expanding in place ----
+
+    /// <summary>Expands (or collapses, when already expanded) the island: the same black shape grows into the card of the current mode.</summary>
+    public void ToggleExpanded()
     {
-        centerX = bottomY = 0;
-        if (PresentationSource.FromVisual(_pill) == null) return false;
-        var p = _pill.PointToScreen(new Point(_pill.ActualWidth / 2, _pill.ActualHeight));
-        centerX = (int)Math.Round(p.X);
-        bottomY = (int)Math.Round(p.Y);
-        return true;
+        if (IslandExpandedWindow.IsOpen) { IslandExpandedWindow.CollapseCurrent(); return; }
+        Expand(Mode, null, 0);
     }
 
-    // ---- Panels under the island ----
-
-    /// <summary>Opens (or closes, when already open) the OpenPixel hub as a panel attached under the island.</summary>
-    public void ShowAnchoredHub(string initialTab = null)
+    private void Expand(PillMode mode, WellnessAlert alert, double autoCollapseSec)
     {
-        if (CloseOpenPopup()) return;
-        if (!TryGetAnchor(out int cx, out int by)) return;
+        if (!_attached || PresentationSource.FromVisual(_pill) == null) return;
+        if (Mode != mode) SetMode(mode, animate: false);
+        var tl = _pill.PointToScreen(new Point(0, 0));
+        var br = _pill.PointToScreen(new Point(_pill.ActualWidth, _pill.ActualHeight));
+        int l = (int)Math.Round(tl.X), t = (int)Math.Round(tl.Y);
+        int w = (int)Math.Round(br.X) - l, h = (int)Math.Round(br.Y) - t;
+        if (w <= 0 || h <= 0) return;
 
-        string tab = string.IsNullOrWhiteSpace(initialTab) ? TabForMode(Mode) : initialTab;
-        OpenUnder(new MenuBar.MediaPopup(tab), cx, by);
-    }
-
-    /// <summary>Shows the dropped-files card under the island.</summary>
-    private void ShowTray(bool autoHide)
-    {
-        CloseOpenPopup();
-        if (!TryGetAnchor(out int cx, out int by)) return;
-        OpenUnder(new IslandTrayPopup(autoHide), cx, by);
-    }
-
-    private void OpenUnder(BarPopup popup, int cx, int by)
-    {
-        popup.PopupClosed += () =>
-        {
-            if (ReferenceEquals(_openPopup, popup)) _openPopup = null;
-        };
-        _openPopup = popup;
-        popup.ShowAt(cx, by, centered: true);
-    }
-
-    private bool CloseOpenPopup()
-    {
-        var p = _openPopup;
-        if (p == null) return false;
-        _openPopup = null;
-        try { p.CloseMenu(); } catch { }
-        return true;
+        IslandExpandedWindow.Open(l, t, w, h, mode, alert, autoCollapseSec,
+            onMode: m =>
+            {
+                ManualLockUntil = DateTime.UtcNow.AddSeconds(30);
+                if (Mode != m) SetMode(m, animate: false);
+            },
+            onShown: () => _root.Opacity = 0,
+            onClosed: () =>
+            {
+                _root.Opacity = 1;
+                ApplyModeVisuals(animate: false);
+                RefreshFileHubView();
+            });
     }
 
     private void HookPillInteractions()
@@ -574,7 +567,7 @@ public sealed class DynamicIslandView : UserControl
             _swipedThisPress = false;
 
             if (!wasSwipe && dist < 8.0)
-                ShowAnchoredHub(TabForMode(Mode));
+                ToggleExpanded();
         };
 
         _pill.LostMouseCapture += (_, _) => _isPressingPill = false;
@@ -607,7 +600,6 @@ public sealed class DynamicIslandView : UserControl
         if (!_isDragTarget)
         {
             _isDragTarget = true;
-            CloseOpenPopup();
             SetDragVisuals(true);
         }
     }
@@ -624,7 +616,7 @@ public sealed class DynamicIslandView : UserControl
 
     private void SetDragVisuals(bool dragging)
     {
-        _pill.BorderBrush = dragging ? DragRim : DefaultRim;
+        _pill.Background = dragging ? DragFill : ObsidianFill;
         _dragHint.Visibility = dragging ? Visibility.Visible : Visibility.Collapsed;
         _compactHost.Visibility = dragging ? Visibility.Collapsed : Visibility.Visible;
         if (dragging) _albumWash.Visibility = Visibility.Collapsed;
@@ -648,7 +640,7 @@ public sealed class DynamicIslandView : UserControl
         ManualLockUntil = DateTime.UtcNow.AddSeconds(30);
         SetMode(PillMode.FileHub, animate: false);
         RefreshFileHubView();
-        ShowTray(autoHide: true);
+        Expand(PillMode.FileHub, null, 6);
     }
 
 
@@ -1000,27 +992,17 @@ public sealed class DynamicIslandView : UserControl
         }
     }
 
-    // ---- Falling wellness reminder: a card that drops from the bar's bottom edge, under the island ----
+    // ---- Wellness reminder: the island expands in place to show it ----
 
     private void OnWellnessAlertTriggered(WellnessAlert alert) => Dispatcher.BeginInvoke(() =>
     {
         if (alert == null || GameDetector.IsGameInFront() || !_attached)
             return;
-        if (!TryGetAnchor(out int cx, out int by))
-            return;
 
-        IslandDropCardWindow.Present(alert, cx, by);
+        // The reminder comes out of the island itself: it expands showing the reminder.
+        Expand(PillMode.Wellness, alert, 12);
         RefreshWellnessView();
     });
-
-    private static string TabForMode(PillMode mode) => mode switch
-    {
-        PillMode.Music => "Music",
-        PillMode.Pomodoro => "Focus",
-        PillMode.Wellness => "Focus",
-        PillMode.FileHub => "Shelf",
-        _ => "Music"
-    };
 
     private static Grid BuildModeRow(UIElement left, UIElement center, UIElement right)
     {

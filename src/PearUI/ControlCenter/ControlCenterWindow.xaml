@@ -253,9 +253,9 @@
                             </StackPanel>
                         </ToggleButton>
                         <ToggleButton x:Name="AirDropToggle" Style="{StaticResource RowToggle}" Tag="&#xEC3C;" Click="AirDrop_Click"
-                                      MouseRightButtonUp="AirDrop_RightClick" ToolTip="Nearby Sharing (right-click for Dark Mode)">
+                                      MouseRightButtonUp="AirDrop_RightClick" ToolTip="Quick Share (right-click for Dark Mode)">
                             <StackPanel>
-                                <TextBlock Text="AirDrop" Style="{StaticResource TileTitle}"/>
+                                <TextBlock Text="Quick Share" Style="{StaticResource TileTitle}"/>
                                 <TextBlock x:Name="AirDropSub" Text="Off" Style="{StaticResource TileSub}"/>
                             </StackPanel>
                         </ToggleButton>
@@ -302,10 +302,11 @@
             </Grid>
 
             <!-- ============ Row 2: Display ============ -->
-            <Border x:Name="DisplayTile" Style="{StaticResource Card}" Height="64" Margin="0,10,0,0" Padding="12,8">
+            <Border x:Name="DisplayTile" Style="{StaticResource Card}" Margin="0,10,0,0" Padding="12,8">
                 <StackPanel>
                     <TextBlock Text="Display" Style="{StaticResource TileTitle}" Margin="0,0,0,7"/>
                     <shell:PillSlider x:Name="BrightnessSlider" Glyph="&#xE706;" UserChanged="Brightness_Changed"/>
+                    <StackPanel x:Name="ExternalDisplays"/>
                 </StackPanel>
             </Border>
 

@@ -18,7 +18,7 @@ namespace PearUI.Dock;
 /// <summary>The dock: pinned + running apps, Downloads and Recycle Bin, with magnification and bounce.</summary>
 public partial class DockWindow : OverlayWindow
 {
-    private enum Kind { App, Separator, Downloads, Trash, AllApps, MissionControl }
+    private enum Kind { App, Separator, Downloads, Trash, AllApps, MissionControl, Window }
 
     private sealed class Item
     {
@@ -37,6 +37,9 @@ public partial class DockWindow : OverlayWindow
         public double ShownY = double.NaN;   // vertical drawn position when Dock is Left/Right
         public double SlideV;     // speed of that slide
         public double Top;
+        public double Aspect = 1;   // width / height of the slot when laid out horizontally (1 for icons, ~1.6 for window tiles)
+        public IntPtr Hwnd;         // Kind.Window: the window this tile shows
+        public bool Minimized;
     }
 
     private sealed class ItemView
@@ -46,6 +49,11 @@ public partial class DockWindow : OverlayWindow
         public TranslateTransform Bounce;
         public Ellipse Dot;
         public Rectangle Line; // separators only
+        // window tiles only
+        public Border Card;
+        public Image Badge, Fallback;
+        public double LastW, LastH;
+        public bool Active;
     }
 
     // Dragging an icon to rearrange: it follows the pointer while the others slide out of its way (like macOS).
@@ -123,6 +131,7 @@ public partial class DockWindow : OverlayWindow
             foreach (var i in _items)
                 if (i.View?.Image != null && i.IconSource != null && i.Kind is Kind.App or Kind.Downloads)
                     LoadIconAsync(i.View.Image, AppCatalog.Instance.IconFor(i.IconSource));
+            ReloadTileIcons();
         });
         MacIcons.IconsChanged += reloadIcons;
         Closed += (_, _) => MacIcons.IconsChanged -= reloadIcons;
@@ -188,6 +197,7 @@ public partial class DockWindow : OverlayWindow
         }
 
         WindowTracker.Instance.AppsChanged += RebuildItems;
+        WindowTracker.Instance.ForegroundChanged += OnForegroundForTiles;
         RebuildItems();
         _edgeTimer.Interval = Efficiency.Interval(Poll.DockEdge);
         _edgeTimer.Start();
@@ -202,6 +212,7 @@ public partial class DockWindow : OverlayWindow
     {
         Efficiency.Changed -= OnEfficiencyChanged;
         WindowTracker.Instance.AppsChanged -= RebuildItems;
+        WindowTracker.Instance.ForegroundChanged -= OnForegroundForTiles;
         ThemeManager.ThemeChanged -= OnThemeChanged;
         StopRendering();
         _edgeTimer.Stop();
@@ -231,6 +242,7 @@ public partial class DockWindow : OverlayWindow
             else if (i.IconSource != null && i.Kind is Kind.App or Kind.Downloads)
                 LoadIconAsync(i.View.Image, AppCatalog.Instance.IconFor(i.IconSource));
         }
+        ReloadTileIcons();
     });
 
     // ===================== placement =====================
@@ -288,6 +300,15 @@ public partial class DockWindow : OverlayWindow
             if (!IsVisible) return false;
             foreach (var it in _items)
             {
+                // A window with its own tile flies into that tile.
+                if (it.Kind != Kind.Window || it.Hwnd != hwnd || it.View?.Root == null || it.View.Root.ActualWidth <= 0) continue;
+                center = it.View.Root.PointToScreen(new System.Windows.Point(it.View.Root.ActualWidth / 2, it.View.Root.ActualHeight / 2));
+                iconWidthPx = Math.Max(20, it.View.Root.ActualWidth * _scale * 0.9);
+                return true;
+            }
+            foreach (var it in _items)
+            {
+                if (it.Kind == Kind.Window) continue;
                 if (it.Running == null || it.View?.Root == null || !it.Running.Windows.Any(w => w.Hwnd == hwnd)) continue;
                 var root = it.View.Root;
                 if (root.ActualWidth <= 0) return false;
@@ -348,18 +369,21 @@ public partial class DockWindow : OverlayWindow
         if (S.DockShowMissionControl)
             list.Insert(Math.Min(S.DockShowAllApps ? 2 : 1, list.Count), new Item { Kind = Kind.MissionControl, Key = "missioncontrol", Name = "Mission Control" });
 
-        if (S.DockShowRunningApps)
+        // Open windows as live thumbnails (macOS-style): one tile per window, pinned apps' windows included.
+        bool thumbs = S.DockWindowThumbnails;
+        var extras = apps.Where(a => !used.Contains(a)).ToList();
+        var recents = S.DockShowRunningApps ? UpdateRecentApps(extras) : new List<PinnedApp>();
+        var tiles = thumbs ? BuildTileItems(apps, list, extras, recents.Count) : new List<Item>();
+        bool showExtras = S.DockShowRunningApps && !thumbs;
+        if (tiles.Count > 0 || (showExtras && extras.Count > 0) || recents.Count > 0)
         {
-            var extras = apps.Where(a => !used.Contains(a)).ToList();
-            var recents = UpdateRecentApps(extras);
-            if (extras.Count > 0 || recents.Count > 0)
-            {
-                list.Add(new Item { Kind = Kind.Separator, Key = "sep:running" });
+            list.Add(new Item { Kind = Kind.Separator, Key = "sep:running" });
+            list.AddRange(tiles);
+            if (showExtras)
                 foreach (var a in extras)
                     list.Add(new Item { Kind = Kind.App, Key = "run:" + a.Key, Name = a.Name, Running = a, IconSource = a.IconSource });
-                foreach (var r in recents)
-                    list.Add(new Item { Kind = Kind.App, Key = "recent:" + r.Target, Name = r.Name, LaunchTarget = r.Target, IconSource = r.Target });
-            }
+            foreach (var r in recents)
+                list.Add(new Item { Kind = Kind.App, Key = "recent:" + r.Target, Name = r.Name, LaunchTarget = r.Target, IconSource = r.Target });
         }
 
         list.Add(new Item { Kind = Kind.Separator, Key = "sep:system" });
@@ -379,7 +403,8 @@ public partial class DockWindow : OverlayWindow
                 IconLayer.Children.Add(it.View.Dot);
                 // The dot means "open on this desktop right now": the app has a window here. A program that only runs in the
                 // background (closed to the tray) or has its windows on another desktop gets no dot.
-                it.View.Dot.Visibility = it.Running != null && it.Running.Windows.Count > 0 ? Visibility.Visible : Visibility.Hidden;
+                it.View.Dot.Visibility = it.Kind != Kind.Window && it.Running != null && it.Running.Windows.Count > 0 ? Visibility.Visible : Visibility.Hidden;
+                if (it.Kind == Kind.Window) ApplyTileState(it);
             }
         }
 
@@ -387,11 +412,17 @@ public partial class DockWindow : OverlayWindow
         foreach (var k in _views.Keys.Except(list.Select(i => i.Key)).ToList()) _views.Remove(k);
 
         _items = list;
+        UpdateTileHighlights();
+        PruneThumbnails();
         Layout(false);
+        RefreshThumbnails();
     }
 
+    /// <summary>The slot's length along the Dock's axis. Window tiles are wider than tall; on a vertical Dock the aspect applies across the axis.</summary>
+    private double Along(Item it) => IsVertical ? it.Size / it.Aspect : it.Size * it.Aspect;
+
     private Item ItemAtY(double y) =>
-        _items.FirstOrDefault(i => i.Kind != Kind.Separator && y >= i.Top - Gap / 2 && y < i.Top + i.Size + Gap / 2);
+        _items.FirstOrDefault(i => i.Kind != Kind.Separator && y >= i.Top - Gap / 2 && y < i.Top + Along(i) + Gap / 2);
 
     /// <summary>Moves a pinned app to where the pointer is while dragging it along the Dock.</summary>
     private void ReorderPinned(string key, double coord)
@@ -422,10 +453,11 @@ public partial class DockWindow : OverlayWindow
             var img = new Image { Stretch = Stretch.Uniform, RenderTransform = bounce };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
             var root = new Grid { Background = Brushes.Transparent, Cursor = Cursors.Arrow };
-            root.Children.Add(img);
             var dot = new Ellipse { Width = 3, Height = 3, IsHitTestVisible = false };
             dot.SetResourceReference(Shape.FillProperty, "Brush.DockIndicator");
             v = new ItemView { Root = root, Image = img, Bounce = bounce, Dot = dot };
+            if (it.Kind == Kind.Window) BuildTileView(v, it);
+            else root.Children.Add(img);
 
             string key = it.Key;
             Point? downAt = null;
@@ -455,7 +487,7 @@ public partial class DockWindow : OverlayWindow
                 _dragPointerX = pos.X;
                 _dragPointerY = pos.Y;
                 var dragged = _items.FirstOrDefault(i => i.Key == key);
-                ReorderPinned(key, axisPos - _dragGrab + (dragged?.Size ?? IconSize) / 2);
+                ReorderPinned(key, axisPos - _dragGrab + (dragged != null ? Along(dragged) : IconSize) / 2);
                 StartRendering(0.6);
             };
             root.MouseLeftButtonUp += (_, e) =>
@@ -493,6 +525,7 @@ public partial class DockWindow : OverlayWindow
 
             if (it.Kind == Kind.AllApps) img.Source = AllAppsPicture();
             else if (it.Kind == Kind.MissionControl) img.Source = AllApps.MissionControlIcon.Create();
+            else if (it.Kind == Kind.Window) ReloadTileIcon(it);
             else LoadIconAsync(img, AppCatalog.Instance.IconFor(it.IconSource)); // link-style apps (Steam games) have separate icon files
         }
         _views[it.Key] = v;
@@ -622,13 +655,13 @@ public partial class DockWindow : OverlayWindow
         {
             double span = Pad * 2;
             for (int i = 0; i < _items.Count; i++)
-                span += targets[i] + (_items[i].Kind == Kind.Separator ? gap : GapFor(targets[i]));
+                span += targets[i] * _items[i].Aspect + (_items[i].Kind == Kind.Separator ? gap : GapFor(targets[i]));
             span -= _items[^1].Kind == Kind.Separator ? gap : GapFor(targets[^1]);
 
             double rx = (W - span) / 2 + Pad;
             for (int i = 0; i < _items.Count; i++)
             {
-                double w = targets[i];
+                double w = targets[i] * _items[i].Aspect;
                 refCenter[i] = rx + w / 2;
                 rx += w + (_items[i].Kind == Kind.Separator ? gap : GapFor(w));
             }
@@ -656,7 +689,7 @@ public partial class DockWindow : OverlayWindow
         }
 
         double total = Pad * 2;
-        foreach (var it in _items) total += (it.Kind == Kind.Separator ? sepW + gap : it.Size + GapFor(it.Size));
+        foreach (var it in _items) total += (it.Kind == Kind.Separator ? sepW + gap : it.Size * it.Aspect + GapFor(it.Size));
         total -= _items[^1].Kind == Kind.Separator ? gap : GapFor(_items[^1].Size);
         double x0 = (W - total) / 2;
         double plateBottom = H - edgeMargin;
@@ -692,18 +725,20 @@ public partial class DockWindow : OverlayWindow
                 continue;
             }
             double s = it.Size;
+            double w = s * it.Aspect;
             double itemGap = GapFor(s);
             it.X = x;
             it.Top = plateBottom - Pad - DotSpace - s;
             var v = it.View;
-            v.Root.Width = s;
+            v.Root.Width = w;
             v.Root.Height = s;
+            if (it.Kind == Kind.Window) SizeTile(v, w, s);
 
             double shownX = x;
             bool isDragged = _dragKey != null && _dragKey == it.Key;
             if (isDragged)
             {
-                shownX = Math.Clamp(_dragPointerX - _dragGrab, x0 + Pad, Math.Max(x0 + Pad, x0 + total - Pad - s));
+                shownX = Math.Clamp(_dragPointerX - _dragGrab, x0 + Pad, Math.Max(x0 + Pad, x0 + total - Pad - w));
                 it.ShownX = shownX;
                 it.SlideV = 0;
                 settled = false;
@@ -716,10 +751,10 @@ public partial class DockWindow : OverlayWindow
             Panel.SetZIndex(v.Root, isDragged ? 500 : (int)Math.Round(s));
             Canvas.SetLeft(v.Root, shownX);
             Canvas.SetTop(v.Root, isDragged ? it.Top - 8 : it.Top);
-            Canvas.SetLeft(v.Dot, shownX + s / 2 - 1.5);
+            Canvas.SetLeft(v.Dot, shownX + w / 2 - 1.5);
             Canvas.SetTop(v.Dot, plateBottom - Pad - 1);
-            if (_dragKey == null && _mouseInside && _mouseX >= x - itemGap / 2 && _mouseX < x + s + itemGap / 2) hovered = it;
-            x += s + itemGap;
+            if (_dragKey == null && _mouseInside && _mouseX >= x - itemGap / 2 && _mouseX < x + w + itemGap / 2) hovered = it;
+            x += w + itemGap;
         }
 
         UpdateTooltip(hovered, plateLeft, plateLeft + plateWidth, H);
@@ -745,17 +780,18 @@ public partial class DockWindow : OverlayWindow
         if (IsFullEdge && mainItems.Count > 0)
         {
             double avail = Math.Max(40, H - b - 24 - 10);
-            int appCount = mainItems.Count(i => i.Kind != Kind.Separator);
-            int sepCount = mainItems.Count - appCount;
+            // appUnits counts a window tile as less than one icon: on this axis it is only 1/Aspect as long.
+            double appUnits = mainItems.Where(i => i.Kind != Kind.Separator).Sum(i => 1 / i.Aspect);
+            int sepCount = mainItems.Count(i => i.Kind == Kind.Separator);
             int slotGaps = Math.Max(0, mainItems.Count - 1);
-            double unmagSpan = appCount * b + sepCount * sepH + slotGaps * gap;
+            double unmagSpan = appUnits * b + sepCount * sepH + slotGaps * gap;
             if (unmagSpan > avail && slotGaps > 0)
             {
-                gapEff = Math.Max(2, (avail - appCount * b - sepCount * sepH) / slotGaps);
-                unmagSpan = appCount * b + sepCount * sepH + slotGaps * gapEff;
+                gapEff = Math.Max(2, (avail - appUnits * b - sepCount * sepH) / slotGaps);
+                unmagSpan = appUnits * b + sepCount * sepH + slotGaps * gapEff;
             }
-            if (unmagSpan > avail && appCount > 0)
-                bEff = Math.Max(24, (avail - sepCount * sepH - slotGaps * gapEff) / appCount);
+            if (unmagSpan > avail && appUnits > 0)
+                bEff = Math.Max(24, (avail - sepCount * sepH - slotGaps * gapEff) / appUnits);
         }
 
         double magEff = S.DockMagnification ? Math.Max(bEff, mag) : bEff;
@@ -771,13 +807,13 @@ public partial class DockWindow : OverlayWindow
         {
             double span = IsFullEdge ? 0 : Pad * 2;
             for (int i = 0; i < mainItems.Count; i++)
-                span += targets[i] + (mainItems[i].Kind == Kind.Separator ? gapEff : GapFor(targets[i]));
+                span += targets[i] / mainItems[i].Aspect + (mainItems[i].Kind == Kind.Separator ? gapEff : GapFor(targets[i]));
             span -= mainItems[^1].Kind == Kind.Separator ? gapEff : GapFor(targets[^1]);
 
             double ry = IsFullEdge ? 10 : (H - span) / 2 + Pad;
             for (int i = 0; i < mainItems.Count; i++)
             {
-                double h = targets[i];
+                double h = targets[i] / mainItems[i].Aspect;
                 refCenter[i] = ry + h / 2;
                 ry += h + (mainItems[i].Kind == Kind.Separator ? gapEff : GapFor(h));
             }
@@ -819,7 +855,7 @@ public partial class DockWindow : OverlayWindow
             SpringSize(trashItem, trashTarget, animate, smoothTime, _frameSeconds, ref settled);
 
         double total = mainItems.Count == 0 ? 0 : (IsFullEdge ? 0 : Pad * 2);
-        foreach (var it in mainItems) total += (it.Kind == Kind.Separator ? sepH + gapEff : it.Size + GapFor(it.Size));
+        foreach (var it in mainItems) total += (it.Kind == Kind.Separator ? sepH + gapEff : it.Size / it.Aspect + GapFor(it.Size));
         if (mainItems.Count > 0) total -= mainItems[^1].Kind == Kind.Separator ? gapEff : GapFor(mainItems[^1].Size);
 
         double plateTop = IsFullEdge ? 0 : Math.Max(0, (H - total) / 2);
@@ -869,13 +905,15 @@ public partial class DockWindow : OverlayWindow
                 continue;
             }
             double s = it.Size;
+            double h = s / it.Aspect;
             double itemGap = GapFor(s);
             double iconX = IsRight ? (plateRight - Pad - DotSpace - s) : (plateLeft + Pad + DotSpace);
             it.X = iconX;
             it.Top = y;
             var v = it.View;
             v.Root.Width = s;
-            v.Root.Height = s;
+            v.Root.Height = h;
+            if (it.Kind == Kind.Window) SizeTile(v, s, h);
 
             double shownY = y;
             bool isDragged = _dragKey != null && _dragKey == it.Key;
@@ -883,8 +921,8 @@ public partial class DockWindow : OverlayWindow
             {
                 double minY = IsFullEdge ? 10 : plateTop + Pad;
                 double maxY = IsFullEdge
-                    ? Math.Max(minY, H - (trashItem?.Size ?? bEff) - 24 - s)
-                    : Math.Max(minY, plateTop + plateHeight - Pad - s);
+                    ? Math.Max(minY, H - (trashItem?.Size ?? bEff) - 24 - h)
+                    : Math.Max(minY, plateTop + plateHeight - Pad - h);
                 shownY = Math.Clamp(_dragPointerY - _dragGrab, minY, maxY);
                 it.ShownY = shownY;
                 it.SlideV = 0;
@@ -899,9 +937,9 @@ public partial class DockWindow : OverlayWindow
             Canvas.SetLeft(v.Root, isDragged ? (IsRight ? iconX - 8 : iconX + 8) : iconX);
             Canvas.SetTop(v.Root, shownY);
             Canvas.SetLeft(v.Dot, IsRight ? iconX + s + 2 : iconX - 5);
-            Canvas.SetTop(v.Dot, shownY + s / 2 - 1.5);
-            if (_dragKey == null && _mouseInside && _mouseY >= y - itemGap / 2 && _mouseY < y + s + itemGap / 2) hovered = it;
-            y += s + itemGap;
+            Canvas.SetTop(v.Dot, shownY + h / 2 - 1.5);
+            if (_dragKey == null && _mouseInside && _mouseY >= y - itemGap / 2 && _mouseY < y + h + itemGap / 2) hovered = it;
+            y += h + itemGap;
         }
 
         if (trashItem != null)
@@ -939,7 +977,8 @@ public partial class DockWindow : OverlayWindow
             NameTip.Visibility = Visibility.Collapsed;
             return;
         }
-        NameTipText.Text = hovered.Kind is Kind.AllApps or Kind.MissionControl or Kind.Downloads or Kind.Trash ? Loc.T(hovered.Name) : hovered.Name;
+        NameTipText.Text = hovered.Kind is Kind.AllApps or Kind.MissionControl or Kind.Downloads or Kind.Trash ? Loc.T(hovered.Name)
+            : hovered.Kind == Kind.Window ? TileTitle(hovered) : hovered.Name;
         if (_dropHot != null && _dropHot == hovered) UpdateTooltipFor(hovered); // "Move to Recycle Bin" etc.
         NameTip.Visibility = Visibility.Visible;
         NameTip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -948,17 +987,17 @@ public partial class DockWindow : OverlayWindow
         {
             double anchorLeft = Math.Min(plateLeft, hovered.X);
             Canvas.SetLeft(NameTip, Math.Round(anchorLeft - sz.Width - 10));
-            Canvas.SetTop(NameTip, Math.Round(Math.Clamp(hovered.Top + hovered.Size / 2 - sz.Height / 2, 4, Math.Max(4, windowHeight - sz.Height - 4))));
+            Canvas.SetTop(NameTip, Math.Round(Math.Clamp(hovered.Top + Along(hovered) / 2 - sz.Height / 2, 4, Math.Max(4, windowHeight - sz.Height - 4))));
         }
         else if (IsLeft)
         {
             double anchorRight = Math.Max(plateRight, hovered.X + hovered.Size);
             Canvas.SetLeft(NameTip, Math.Round(anchorRight + 10));
-            Canvas.SetTop(NameTip, Math.Round(Math.Clamp(hovered.Top + hovered.Size / 2 - sz.Height / 2, 4, Math.Max(4, windowHeight - sz.Height - 4))));
+            Canvas.SetTop(NameTip, Math.Round(Math.Clamp(hovered.Top + Along(hovered) / 2 - sz.Height / 2, 4, Math.Max(4, windowHeight - sz.Height - 4))));
         }
         else
         {
-            Canvas.SetLeft(NameTip, Math.Round(hovered.X + hovered.Size / 2 - sz.Width / 2));
+            Canvas.SetLeft(NameTip, Math.Round(hovered.X + Along(hovered) / 2 - sz.Width / 2));
             Canvas.SetTop(NameTip, Math.Round(hovered.Top - sz.Height - 8));
         }
     }
@@ -1054,18 +1093,18 @@ public partial class DockWindow : OverlayWindow
             if (IsRight)
             {
                 int rightPx = _winLeftPx + (int)Math.Round((Math.Min(plateLeftDip, it.X) + HideOffset.X) * _scale) - 6;
-                int cyPx = _winTopPx + (int)Math.Round((it.Top + it.Size / 2) * _scale);
+                int cyPx = _winTopPx + (int)Math.Round((it.Top + Along(it) / 2) * _scale);
                 p.ShowLeftOf(rightPx, cyPx, _screen);
             }
             else if (IsLeft)
             {
                 int leftPx = _winLeftPx + (int)Math.Round((Math.Max(plateRightDip, it.X + it.Size) + HideOffset.X) * _scale) + 6;
-                int cyPx = _winTopPx + (int)Math.Round((it.Top + it.Size / 2) * _scale);
+                int cyPx = _winTopPx + (int)Math.Round((it.Top + Along(it) / 2) * _scale);
                 p.ShowRightOf(leftPx, cyPx, _screen);
             }
             else
             {
-                int cxPx = _winLeftPx + (int)Math.Round((it.X + it.Size / 2) * _scale);
+                int cxPx = _winLeftPx + (int)Math.Round((it.X + Along(it) / 2) * _scale);
                 int bottomPx = _winTopPx + (int)Math.Round((Math.Min(plateTopDip, it.Top) + HideOffset.Y) * _scale) - 6;
                 p.ShowAbove(cxPx, bottomPx, _screen);
             }
@@ -1167,7 +1206,7 @@ public partial class DockWindow : OverlayWindow
     {
         if (_concealed == concealed) return;
         _concealed = concealed;
-        if (!concealed) _lastInside = DateTime.Now;
+        if (!concealed) { _lastInside = DateTime.Now; Dispatcher.BeginInvoke(RefreshThumbnails); }
         double target = concealed ? (IsLeft ? -ConcealOffset : ConcealOffset) : 0;
         var prop = IsVertical ? TranslateTransform.XProperty : TranslateTransform.YProperty;
         var anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(concealed ? 260 : 200))
@@ -1214,6 +1253,7 @@ public partial class DockWindow : OverlayWindow
     {
         CheckFullScreen();
         KeepOnTop();
+        RefreshThumbnails();
 
         // Recycle Bin: switch between empty/full icons.
         var info = new Win32.SHQUERYRBINFO { cbSize = Marshal.SizeOf<Win32.SHQUERYRBINFO>() };
@@ -1245,6 +1285,7 @@ public partial class DockWindow : OverlayWindow
             case Kind.Trash: PearUI.Finder.FinderWindow.OpenTrash(); return;
             case Kind.AllApps: App.Instance.ToggleAllApps(); return;
             case Kind.MissionControl: Shell.Features.MissionControl(); return;
+            case Kind.Window: ActivateTile(it); return;
         }
 
         // The File Explorer icon opens Finder while Win+E does (Settings → General).
@@ -1315,6 +1356,14 @@ public partial class DockWindow : OverlayWindow
             if (action != null) mi.Click += (_, _) => action();
             m.Items.Add(mi);
             return mi;
+        }
+
+        if (it.Kind == Kind.Window)
+        {
+            IntPtr winHwnd = it.Hwnd;
+            Add(Win32.IsIconic(winHwnd) ? "Show Window" : "Show", () => ActivateTile(it, toggle: false));
+            Add("Close Window", () => Win32.PostMessage(winHwnd, Win32.WM_CLOSE, IntPtr.Zero, IntPtr.Zero));
+            m.Items.Add(new Separator());
         }
 
         switch (it.Kind)

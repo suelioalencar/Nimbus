@@ -1616,7 +1616,7 @@ public sealed class MediaPopup : BarPopup
             SettingsStore.Save();
             RefreshQuickToggleChips();
         });
-        _radialChip = MakeQuickToggleChip("\uE7AD", "Radial Alt+Q", () =>
+        _radialChip = MakeQuickToggleChip("\uE7AD", "Radial Ctrl+Alt+Q", () =>
         {
             SettingsStore.Current.OpenPixelRadialConverterEnabled = !SettingsStore.Current.OpenPixelRadialConverterEnabled;
             SettingsStore.Save();
@@ -3267,7 +3267,7 @@ public sealed class MediaPopup : BarPopup
             CloseMenu();
             OpenPixelLyricsWindow.ShowOrFocus();
         }));
-        stack.Children.Add(MakeToolCard("\uE7AD", "Radial File Converter (Alt+Q)", "Convert images, PDFs, JSON, Markdown & media", () =>
+        stack.Children.Add(MakeToolCard("\uE7AD", "Radial File Converter (Ctrl+Alt+Q)", "Convert images, PDFs, JSON, Markdown & media", () =>
         {
             CloseMenu();
             RadialFileConverter.ShowForExplorerOrPicker();

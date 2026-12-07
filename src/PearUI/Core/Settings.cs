@@ -156,7 +156,7 @@ public class AppSettings
     /// <summary>Press Space on a selected file in File Explorer or on the desktop to preview it.</summary>
     public bool QuickLook { get; set; } = true;
     /// <summary>Alt+Tab shows the macOS app switcher (one icon per app) instead of the Windows window switcher.</summary>
-    public bool MacAppSwitcher { get; set; } = true;
+    public bool MacAppSwitcher { get; set; } = false;
     /// <summary>Ctrl+Shift+Esc opens Activity Monitor (PearUI's own) instead of the Windows Task Manager.</summary>
     public bool ActivityMonitorForTaskManager { get; set; } = true;
     /// <summary>Win+E opens PearUI's Finder (and hides it again when it is in front) instead of the Windows File Explorer.</summary>
@@ -192,6 +192,8 @@ public class AppSettings
     public bool DockShowRunningApps { get; set; } = true;
     /// <summary>macOS-style recent apps: the last apps you closed stay at the end of the Dock.</summary>
     public bool DockShowRecentApps { get; set; } = true;
+    /// <summary>Each open window is its own live thumbnail tile in the Dock (macOS-style), after the pinned apps.</summary>
+    public bool DockWindowThumbnails { get; set; } = true;
     public int DockRecentAppsCount { get; set; } = 3;
     public List<PinnedApp> DockRecentApps { get; set; } = new();
     /// <summary>A Mission Control button in the Dock that opens Windows Task View (Win+Tab). Off until the user adds it.</summary>
@@ -311,7 +313,7 @@ public static class SettingsStore
     }
 
     /// <summary>Bump when a default changes in a way that existing settings files must follow (see <see cref="Migrate"/>).</summary>
-    private const int CurrentVersion = 103;
+    private const int CurrentVersion = 105;
 
     /// <summary>
     /// A new default only reaches people who have no settings file yet: everyone upgrading keeps the value an older version saved.
@@ -378,6 +380,12 @@ public static class SettingsStore
             Current.GlintPinned = new();
         }
 
+        // v104: Alt+Tab back to the standard Windows switcher.
+        if (Current.SettingsVersion < 104)
+            Current.MacAppSwitcher = false;
+
+        // v105: open windows show as live thumbnails in the Dock.
+        if (Current.SettingsVersion < 105) Current.DockWindowThumbnails = true;
         Current.SettingsVersion = CurrentVersion;
         Save(raiseEvent: false);
     }

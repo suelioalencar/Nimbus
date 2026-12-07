@@ -561,7 +561,7 @@
                                     </ComboBox>
                                 </Grid>
                                 <Separator/>
-                                <CheckBox x:Name="OpenPixelRadialConverterBox" Content="Radial File Converter on Alt+Q over a selected file in File Explorer"/>
+                                <CheckBox x:Name="OpenPixelRadialConverterBox" Content="Radial File Converter on Ctrl+Alt+Q over a selected file in File Explorer"/>
                                 <Separator/>
                                 <Grid Style="{StaticResource Row}">
                                     <Grid.ColumnDefinitions>
@@ -649,6 +649,7 @@
                             <Separator/>
                             <CheckBox x:Name="DockShowRunningApps" Content="Show running apps that aren't in the Dock"/>
                             <CheckBox x:Name="DockShowRecentApps" Content="Show recently closed apps at the end of the Dock (like macOS)" Margin="0,4,0,0"/>
+                            <CheckBox x:Name="DockWindowThumbnails" Content="Show open windows as live thumbnails in the Dock" Margin="0,4,0,0"/>
                             <Separator/>
                             <CheckBox x:Name="DockShowMissionControl" Content="Show a Mission Control button in the Dock (opens Task View, Win+Tab)"/>
                         </StackPanel>

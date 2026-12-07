@@ -202,6 +202,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         DockAutoHide.IsChecked = S.DockAutoHide;
         DockShowRunningApps.IsChecked = S.DockShowRunningApps;
         DockShowRecentApps.IsChecked = S.DockShowRecentApps;
+        DockWindowThumbnails.IsChecked = S.DockWindowThumbnails;
         WindowNumberShortcuts.IsChecked = S.WindowNumberShortcuts;
         VirtualDesktopShortcuts.IsChecked = S.VirtualDesktopShortcuts;
 
@@ -415,6 +416,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(DockAutoHide, v => S.DockAutoHide = v);
         Bool(DockShowRunningApps, v => S.DockShowRunningApps = v);
         Bool(DockShowRecentApps, v => S.DockShowRecentApps = v);
+        Bool(DockWindowThumbnails, v => S.DockWindowThumbnails = v);
         Bool(WindowNumberShortcuts, v => S.WindowNumberShortcuts = v);
         Bool(VirtualDesktopShortcuts, v => S.VirtualDesktopShortcuts = v);
         Bool(LauncherEnabled, v => S.LauncherEnabled = v);

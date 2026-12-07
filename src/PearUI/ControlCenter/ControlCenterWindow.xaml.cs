@@ -29,6 +29,7 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
     {
         FallbackCornerRadius = 18;
         InitializeComponent();
+        ApplyQuickShareIcon();
         ApplyTileBrushes();
         BuildQuick();
         ThemeManager.ThemeChanged += () => Dispatcher.BeginInvoke(ApplyTileBrushes); // follow dark/light switches live
@@ -200,8 +201,50 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         if (BrightnessSlider.IsMouseCaptured) return;
         int? b = await Task.Run(SystemStatus.GetBrightness); // WMI is slow: keep it off the UI thread
         if (BrightnessSlider.IsMouseCaptured) return;
-        BrightnessSlider.IsEnabled = b != null; // external monitors: no brightness control
+        BrightnessSlider.IsEnabled = b != null;
         if (b != null) { BrightnessSlider.Value = b.Value; _lastBrightness = b.Value; }
+
+        // External monitors over DDC/CI: one slider each, labelled with the monitor's name.
+        var externals = await Task.Run(MonitorBrightness.List);
+        BrightnessSlider.Visibility = b != null || externals.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        bool many = externals.Count + (b != null ? 1 : 0) > 1;
+        ExternalDisplays.Children.Clear();
+        foreach (var d in externals)
+        {
+            if (many)
+                ExternalDisplays.Children.Add(new TextBlock { Text = d.Name, Style = (Style)FindResource("TileSub"), Margin = new Thickness(0, 8, 0, 4) });
+            var slider = new PearUI.Shell.PillSlider { Glyph = "", Value = d.Percent, Margin = new Thickness(0, many ? 0 : 6, 0, 0) };
+            var disp = d;
+            int last = d.Percent;
+            slider.UserChanged += (_, value) =>
+            {
+                int v = (int)Math.Round(value);
+                if (v == last) return;
+                last = v;
+                Task.Run(() => MonitorBrightness.Set(disp, v));
+            };
+            ExternalDisplays.Children.Add(slider);
+        }
+    }
+
+    private const string QuickShareApp = @"shell:AppsFolder\NearbyShare_21hpf16v5xp10!NearbyShare";
+
+    private void ApplyQuickShareIcon()
+    {
+        AirDropToggle.ApplyTemplate();
+        if (AirDropToggle.Template.FindName("Glyph", AirDropToggle) is not TextBlock glyph || glyph.Parent is not Grid host) return;
+        var img = new Image { Width = 30, Height = 30 };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        host.Children.Add(img);
+        _ = LoadAsync();
+        async Task LoadAsync()
+        {
+            var src = await ShellIcons.GetAsync(QuickShareApp, 64);
+            if (src == null) return;
+            img.Source = src;
+            glyph.Visibility = Visibility.Collapsed;
+            if (host.Children[0] is System.Windows.Shapes.Ellipse circle) circle.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void Focus_Click(object sender, RoutedEventArgs e)
@@ -231,7 +274,8 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
     {
         AirDropToggle.IsChecked = IsNearbySharingOn();
         HidePanel();
-        Launch.Settings("crossdevice");
+        try { Launch.Open(QuickShareApp); }
+        catch { Launch.Settings("crossdevice"); }
     }
 
     private async void AirDrop_RightClick(object sender, MouseButtonEventArgs e)

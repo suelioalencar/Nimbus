@@ -134,6 +134,7 @@ public partial class MenuBarWindow : OverlayWindow
                 t.Stop();
                 if (!IsVisible || _autoHidden) return;
                 Win32.SetWindowPos(Handle, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+                PearUI.OpenPixel.IslandExpandedWindow.Raise();   // the expanded island sits over the bar
             };
             t.Start();
         }

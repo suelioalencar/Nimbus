@@ -19,7 +19,7 @@ public partial class DockWindow
     private DownloadsStack _stack;
 
     private Item ItemAtX(double x) =>
-        _items.FirstOrDefault(i => i.Kind != Kind.Separator && x >= i.X - Gap / 2 && x < i.X + i.Size + Gap / 2);
+        _items.FirstOrDefault(i => i.Kind != Kind.Separator && x >= i.X - Gap / 2 && x < i.X + Along(i) + Gap / 2);
 
     private static string[] DroppedFiles(DragEventArgs e) =>
         e.Data.GetDataPresent(DataFormats.FileDrop) ? e.Data.GetData(DataFormats.FileDrop) as string[] : null;
