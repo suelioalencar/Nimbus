@@ -334,7 +334,10 @@ public static class SnowAirBridge
         {
             if (!await EnsureRunningAsync(configuredPath)) return false;
 
-            // Current SnowAir ignores a posted WM_HOTKEY; pressing its own shortcut is what works. Wait for the click that got us here to end first.
+            // Current SnowAir ignores a posted WM_HOTKEY; pressing its own shortcut is what works. A tool SnowAir ships without a shortcut
+            // gets one from PearUI first (written to SnowAir's config, which it only reads on start).
+            if (string.IsNullOrWhiteSpace(GetConfiguredShortcut(tool)) && AutoChords.ContainsKey(tool.HotkeyConfigKey ?? ""))
+                await AssignMissingShortcutsAsync(configuredPath);
             var keys = ParseChord(GetConfiguredShortcut(tool));
             if (keys != null)
             {
@@ -546,6 +549,72 @@ public static class SnowAirBridge
         SettingsStore.Current.SnowAirPinnedTools = list;
         SettingsStore.Save(raiseEvent: false);
         NotifyChanged();
+    }
+
+    // Chords PearUI gives the SnowAir actions that have none by default. Ctrl+Alt+Shift+F-keys are free on ABNT2 (no AltGr clash) and rarely taken.
+    private static readonly Dictionary<string, string> AutoChords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["capture_fullscreen"] = "Ctrl+Alt+Shift+F5",
+        ["capture_focused_window"] = "Ctrl+Alt+Shift+F6",
+        ["quick_pin"] = "Ctrl+Alt+Shift+F7",
+        ["rack_toggle"] = "Ctrl+Alt+Shift+F8",
+        ["toggle_pins"] = "Ctrl+Alt+Shift+F9",
+        ["open_history"] = "Ctrl+Alt+Shift+F10",
+        ["make_collage"] = "Ctrl+Alt+Shift+F11",
+    };
+
+    /// <summary>Writes PearUI's chords for every SnowAir action that has no entry yet (a row the user cleared on purpose stays cleared),
+    /// restarting SnowAir around the write so it neither overwrites the file on exit nor misses the change.</summary>
+    private static Process[] SnowAirProcesses() =>
+        Process.GetProcessesByName("SnowAir-Lite").Concat(Process.GetProcessesByName("SnowAir")).ToArray();
+
+    private static async Task AssignMissingShortcutsAsync(string configuredPath)
+    {
+        try
+        {
+            string path = FindConfigJsonPath(configuredPath);
+            if (path == null || !File.Exists(path)) return;
+
+            bool wasRunning = IsRunning();
+            if (wasRunning)
+            {
+                QuitSnowAir();
+                for (int i = 0; i < 20 && SnowAirProcesses().Length > 0; i++)
+                    await Task.Delay(100);
+                // Some versions ignore the quit message; end it so it can't rewrite the file with its old shortcuts.
+                foreach (var p in SnowAirProcesses()) { try { p.Kill(); p.WaitForExit(2000); } catch { } finally { p.Dispose(); } }
+            }
+
+            byte[] raw = File.ReadAllBytes(path);
+            System.Text.Encoding enc = raw.Length >= 2 && raw[0] == 0xFF && raw[1] == 0xFE ? System.Text.Encoding.Unicode
+                : raw.Length >= 2 && raw[0] == 0xFE && raw[1] == 0xFF ? System.Text.Encoding.BigEndianUnicode
+                : new System.Text.UTF8Encoding(raw.Length >= 3 && raw[0] == 0xEF);
+            string text = File.ReadAllText(path);
+            var root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject;
+            if (root != null)
+            {
+                if (root["shortcutKey"] is not System.Text.Json.Nodes.JsonObject keys)
+                {
+                    keys = new System.Text.Json.Nodes.JsonObject();
+                    root["shortcutKey"] = keys;
+                }
+                bool changed = false;
+                foreach (var (id, chord) in AutoChords)
+                    if (!keys.ContainsKey(id)) { keys[id] = chord; changed = true; }
+                if (changed)
+                {
+                    File.Copy(path, path + ".pearui-bak", overwrite: true);
+                    File.WriteAllText(path, root.ToJsonString(), enc);
+                }
+            }
+
+            if (wasRunning)
+            {
+                await EnsureRunningAsync(configuredPath);
+                await Task.Delay(500);   // let it register its hotkeys
+            }
+        }
+        catch { }
     }
 
     /// <summary>"Ctrl+Shift+A", "Alt+V", "F1" → virtual keys, modifiers first. Null if the chord is empty or unknown.</summary>
