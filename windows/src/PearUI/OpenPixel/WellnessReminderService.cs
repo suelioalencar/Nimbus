@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PearUI.Core;
@@ -66,7 +66,7 @@ public sealed class WellnessReminderService
     private WellnessReminderService()
     {
         var dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
-        _timer = new DispatcherTimer(TimeSpan.FromSeconds(15), DispatcherPriority.Background, OnTick, dispatcher);
+        _timer = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, OnTick, dispatcher);
         _timer.Stop();
         SettingsStore.Changed += OnSettingsChanged;
     }
@@ -96,11 +96,18 @@ public sealed class WellnessReminderService
             int interval = GetConfiguredInterval(def.Id);
             _lastIntervals[def.Id] = interval;
             if (interval > 0)
-                _nextDue[def.Id] = now.AddMinutes(interval);
+            {
+                // Pick up where the last run left off (a saved time within one interval from now); otherwise start a fresh countdown.
+                var saved = SettingsStore.Current.WellnessNextDue;
+                _nextDue[def.Id] = saved != null && saved.TryGetValue(def.Id, out var d) && d <= now.AddMinutes(interval)
+                    ? (d < now ? now.AddSeconds(30) : d)
+                    : now.AddMinutes(interval);
+            }
             else
                 _nextDue.Remove(def.Id);
         }
         _schedulesInitialized = true;
+        SaveDue();
     }
 
     public void TriggerNow(string id)
@@ -108,6 +115,7 @@ public sealed class WellnessReminderService
         var def = FindDefinition(id);
         if (def == null) return;
 
+        _nextShowAt = DateTime.Now.AddSeconds(20);
         AlertTriggered?.Invoke(CreateAlert(def, GetConfiguredInterval(def.Id)));
     }
 
@@ -189,10 +197,34 @@ public sealed class WellnessReminderService
             if (now >= due)
             {
                 _nextDue[def.Id] = now.AddMinutes(interval);
-                AlertTriggered?.Invoke(CreateAlert(def, interval));
+                if (!_queue.Any(q => q.Id == def.Id)) _queue.Add(CreateAlert(def, interval));
+                SaveDue();
             }
         }
+
+        // Reminders that fall due together (water every 45 min and posture every 30 meet at 90) used to overwrite each other in the
+        // island, so only the last one showed. They now take turns: one per shown alert, the next once the island has had its time.
+        if (_queue.Count > 0 && now >= _nextShowAt)
+        {
+            var next = _queue[0];
+            _queue.RemoveAt(0);
+            _nextShowAt = now.AddSeconds(20);   // the island shows a reminder for about 12 s
+            AlertTriggered?.Invoke(next);
+        }
     }
+
+    private void SaveDue()
+    {
+        try
+        {
+            SettingsStore.Current.WellnessNextDue = new Dictionary<string, DateTime>(_nextDue, StringComparer.OrdinalIgnoreCase);
+            SettingsStore.Save(raiseEvent: false);
+        }
+        catch { }
+    }
+
+    private readonly List<WellnessAlert> _queue = new();
+    private DateTime _nextShowAt = DateTime.MinValue;
 
     private void OnSettingsChanged()
     {
