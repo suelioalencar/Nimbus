@@ -725,30 +725,58 @@ public sealed class LocalAiService
     }
 }
 
-/// <summary>Persistent Pomodoro / Focus countdown timer backed by a DispatcherTimer.</summary>
+public enum FocusPhase { Focus, ShortBreak, LongBreak }
+
+/// <summary>Persistent Pomodoro / Focus countdown timer backed by a DispatcherTimer. Focus, short and long break lengths come from the settings.</summary>
 public sealed class FocusTimerService
 {
     public static FocusTimerService Instance { get; } = new();
 
     private readonly DispatcherTimer _timer;
 
-    public TimeSpan Remaining { get; private set; } = TimeSpan.FromMinutes(25);
-    public TimeSpan Total { get; private set; } = TimeSpan.FromMinutes(25);
+    public TimeSpan Remaining { get; private set; }
+    public TimeSpan Total { get; private set; }
     public bool IsRunning { get; private set; }
+    public FocusPhase Phase { get; private set; } = FocusPhase.Focus;
+    /// <summary>Focus sessions finished since the app started (drives the long break).</summary>
+    public int SessionsDone { get; private set; }
 
     public event Action Tick;
     public event Action Completed;
 
     private FocusTimerService()
     {
+        Total = Remaining = DurationFor(FocusPhase.Focus);
         var dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, OnTick, dispatcher);
         _timer.Stop();
     }
 
+    public static string PhaseName(FocusPhase p) => p switch { FocusPhase.ShortBreak => "Pausa curta", FocusPhase.LongBreak => "Pausa longa", _ => "Foco" };
+
+    public static TimeSpan DurationFor(FocusPhase phase)
+    {
+        var s = SettingsStore.Current;
+        int m = phase switch
+        {
+            FocusPhase.ShortBreak => s.PomodoroShortBreakMinutes,
+            FocusPhase.LongBreak => s.PomodoroLongBreakMinutes,
+            _ => s.PomodoroFocusMinutes,
+        };
+        return TimeSpan.FromMinutes(m > 0 ? m : 25);
+    }
+
+    /// <summary>Applies changed settings to a timer that has not started its current phase yet (a running or paused one keeps its length).</summary>
+    public void ApplySettings()
+    {
+        if (IsRunning || Remaining != Total) { Tick?.Invoke(); return; }
+        Total = Remaining = DurationFor(Phase);
+        Tick?.Invoke();
+    }
+
     public void Start(TimeSpan duration)
     {
-        if (duration <= TimeSpan.Zero) duration = TimeSpan.FromMinutes(25);
+        if (duration <= TimeSpan.Zero) duration = DurationFor(Phase);
         Total = duration;
         Remaining = duration;
         IsRunning = true;
@@ -774,7 +802,7 @@ public sealed class FocusTimerService
 
     public void Reset(TimeSpan duration)
     {
-        if (duration <= TimeSpan.Zero) duration = TimeSpan.FromMinutes(25);
+        if (duration <= TimeSpan.Zero) duration = DurationFor(Phase);
         IsRunning = false;
         _timer.Stop();
         Total = duration;
@@ -789,9 +817,17 @@ public sealed class FocusTimerService
         Remaining -= TimeSpan.FromSeconds(1);
         if (Remaining <= TimeSpan.Zero)
         {
-            Remaining = TimeSpan.Zero;
             IsRunning = false;
             _timer.Stop();
+            // Line up the next phase (focus -> short break, every Nth -> long break, break -> focus); it waits for the user to start it.
+            if (Phase == FocusPhase.Focus)
+            {
+                SessionsDone++;
+                int every = Math.Max(1, SettingsStore.Current.PomodoroSessionsBeforeLong);
+                Phase = SessionsDone % every == 0 ? FocusPhase.LongBreak : FocusPhase.ShortBreak;
+            }
+            else Phase = FocusPhase.Focus;
+            Total = Remaining = DurationFor(Phase);
             Tick?.Invoke();
             Completed?.Invoke();
             return;

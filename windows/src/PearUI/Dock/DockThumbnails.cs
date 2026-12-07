@@ -16,7 +16,7 @@ namespace PearUI.Dock;
 public partial class DockWindow
 {
     // Wide on a bottom Dock (like the reference); taller than wide on a side Dock so tiles grow along it.
-    private double TileAspect => IsVertical ? 0.75 : 1.6;
+    private double TileAspect => 1.6;
     private const int MaxTiles = 12;
     private const double TileRadius = 6;
     private static readonly TimeSpan CaptureEvery = TimeSpan.FromSeconds(2);
