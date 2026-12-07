@@ -1,12 +1,12 @@
-# PearUI system setup / teardown. Used by the installer (PearUI-Setup.exe) and by install.ps1.
+# Nimbus system setup / teardown. Used by the installer (Nimbus-Setup.exe) and by install.ps1.
 #
 # Setup (default):
-#   * first-run settings (only if this user has no PearUI settings yet)
+#   * first-run settings (only if this user has no Nimbus settings yet)
 #   * macOS-style Terminal: Windows Terminal with Command Prompt as the default, translucent "Pro" look,
 #     Windows Terminal as the default terminal app
 #   * Linux commands in Command Prompt (ls, grep, cat, touch, sed, awk, ...) from Git for Windows
 #     (installed with winget if missing) + ll/la/pwd/clear aliases
-# Teardown (-Uninstall): reverses all of the above and stops PearUI.
+# Teardown (-Uninstall): reverses all of the above and stops Nimbus.
 
 param(
     [Parameter(Mandatory)][string]$InstallDir,
@@ -17,16 +17,16 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$appExe      = Join-Path $InstallDir 'PearUI.exe'
-$appDll      = Join-Path $InstallDir 'PearUI.dll'
-$settingsDir = Join-Path $env:APPDATA 'PearUI'
+$appExe      = Join-Path $InstallDir 'Nimbus.exe'
+$appDll      = Join-Path $InstallDir 'Nimbus.dll'
+$settingsDir = Join-Path $env:APPDATA 'Nimbus'
 $aliasFile   = Join-Path $InstallDir 'aliases.doskey'
-$stateKey    = 'HKCU:\Software\PearUI'
+$stateKey    = 'HKCU:\Software\Nimbus'
 $cmdKey      = 'HKCU:\Software\Microsoft\Command Processor'
 
 function Step($text) { Write-Host "==> $text" }
 
-# PearUI.exe normally; the signed .NET host only when Smart App Control blocks unsigned programs
+# Nimbus.exe normally; the signed .NET host only when Smart App Control blocks unsigned programs
 # (possible for framework-dependent developer builds only).
 function Invoke-App([string[]]$AppArgs) {
     $sac = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
@@ -46,12 +46,12 @@ function Winget-Install($id) {
 }
 
 function Broadcast-EnvChange {
-    Add-Type -Namespace PearUI -Name Env -MemberDefinition @'
+    Add-Type -Namespace Nimbus -Name Env -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)]
 public static extern System.IntPtr SendMessageTimeout(System.IntPtr h, uint m, System.IntPtr w, string l, uint f, uint t, out System.IntPtr r);
 '@ -ErrorAction SilentlyContinue
     $r = [IntPtr]::Zero
-    [void][PearUI.Env]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [IntPtr]::Zero, 'Environment', 2, 2000, [ref]$r)
+    [void][Nimbus.Env]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [IntPtr]::Zero, 'Environment', 2, 2000, [ref]$r)
 }
 
 function Find-GitUsrBin {
@@ -70,15 +70,15 @@ function Set-UserPath($value) { [Environment]::SetEnvironmentVariable('Path', $v
 
 # ============================================================================ teardown
 if ($Uninstall) {
-    Step 'Stopping PearUI'
+    Step 'Stopping Nimbus'
     Invoke-App @('--quit')
     Start-Sleep -Seconds 2
-    Invoke-App @('--restore-taskbar')   # in case PearUI ended abnormally while the taskbar was hidden
+    Invoke-App @('--restore-taskbar')   # in case Nimbus ended abnormally while the taskbar was hidden
 
     Step 'Removing start-up entries'
-    schtasks.exe /Delete /TN 'PearUI' /F 2>$null | Out-Null
-    Remove-Item (Join-Path ([Environment]::GetFolderPath('Startup')) 'PearUI.lnk') -ErrorAction SilentlyContinue
-    Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'PearUI' -ErrorAction SilentlyContinue
+    schtasks.exe /Delete /TN 'Nimbus' /F 2>$null | Out-Null
+    Remove-Item (Join-Path ([Environment]::GetFolderPath('Startup')) 'Nimbus.lnk') -ErrorAction SilentlyContinue
+    Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Nimbus' -ErrorAction SilentlyContinue
     Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize' -Name 'StartupDelayInMSec' -ErrorAction SilentlyContinue
 
     Step 'Removing Linux command setup'
@@ -89,30 +89,31 @@ if ($Uninstall) {
         Broadcast-EnvChange
     }
     $auto = (Get-ItemProperty $cmdKey -ErrorAction SilentlyContinue).AutoRun
-    if ($auto -and $auto -like '*PearUI*') {
-        $rest = ($auto -split ' & ' | Where-Object { $_ -notlike '*PearUI*' }) -join ' & '
+    if ($auto -and $auto -like '*Nimbus*') {
+        $rest = ($auto -split ' & ' | Where-Object { $_ -notlike '*Nimbus*' }) -join ' & '
         if ($rest) { Set-ItemProperty $cmdKey -Name AutoRun -Value $rest } else { Remove-ItemProperty $cmdKey -Name AutoRun }
     }
 
     Step 'Restoring Windows Terminal settings'
-    Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal*\LocalState\settings.json.pearui-backup",
-                  "$env:LOCALAPPDATA\Microsoft\Windows Terminal\settings.json.pearui-backup" -ErrorAction SilentlyContinue |
-        ForEach-Object { Copy-Item $_.FullName ($_.FullName -replace '\.pearui-backup$', '') -Force; Remove-Item $_.FullName }
+    Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal*\LocalState\settings.json.nimbus-backup",
+                  "$env:LOCALAPPDATA\Microsoft\Windows Terminal\settings.json.nimbus-backup" -ErrorAction SilentlyContinue |
+        ForEach-Object { Copy-Item $_.FullName ($_.FullName -replace '\.nimbus-backup$', '') -Force; Remove-Item $_.FullName }
     if (Test-Path 'HKCU:\Console\%%Startup') {
         Set-ItemProperty 'HKCU:\Console\%%Startup' -Name DelegationConsole  -Value '{00000000-0000-0000-0000-000000000000}'
         Set-ItemProperty 'HKCU:\Console\%%Startup' -Name DelegationTerminal -Value '{00000000-0000-0000-0000-000000000000}'
     }
 
     Remove-Item $stateKey -Recurse -ErrorAction SilentlyContinue
-    Write-Host 'PearUI settings in %APPDATA%\PearUI were kept. Git for Windows, if installed, was left in place.'
+    Write-Host 'Nimbus settings in %APPDATA%\Nimbus were kept. Git for Windows, if installed, was left in place.'
     return
 }
 
 # ============================================================================ setup
 New-Item $stateKey -Force | Out-Null
 
-# First install on this account: the full PearUI experience (every item can be changed in PearUI Settings).
-if (-not (Test-Path (Join-Path $settingsDir 'settings.json')) -and -not (Test-Path (Join-Path $env:APPDATA 'MacUI\settings.json'))) {
+# First install on this account: the full Nimbus experience (every item can be changed in Nimbus Settings).
+# (Not when this account has PearUI or MacUI settings: Nimbus copies those over on its first start, and a file written here would stop that.)
+if (-not (Test-Path (Join-Path $settingsDir 'settings.json')) -and -not (Test-Path (Join-Path $env:APPDATA 'MacUI\settings.json')) -and -not (Test-Path (Join-Path $env:APPDATA 'PearUI\settings.json'))) {
     Step 'Writing first-run settings'
     New-Item $settingsDir -ItemType Directory -Force | Out-Null
     @{ StartWithWindows = (-not $NoAutoStart); HideTaskbar = $true; ReplaceStartMenu = $true; DockAutoHide = $true } |
@@ -126,7 +127,7 @@ if (-not $SkipTerminal) {
         Winget-Install 'Microsoft.WindowsTerminal'
     }
     Invoke-App @('--setup-terminal')
-    $report = Join-Path $env:TEMP 'pearui-terminal-setup.txt'
+    $report = Join-Path $env:TEMP 'nimbus-terminal-setup.txt'
     if (Test-Path $report) { Get-Content $report | ForEach-Object { Write-Host "    $_" } }
 }
 
@@ -156,11 +157,11 @@ if (-not $SkipLinuxTools) {
             'pwd=cd'
             'clear=cls'
         ) | Set-Content $aliasFile -Encoding ASCII
-        $autoCmd = "doskey /macrofile=`"$aliasFile`""   # the path contains "PearUI": that's how uninstall finds it
+        $autoCmd = "doskey /macrofile=`"$aliasFile`""   # the path contains "Nimbus": that's how uninstall finds it
         $auto = (Get-ItemProperty $cmdKey -ErrorAction SilentlyContinue).AutoRun
         if (-not (Test-Path $cmdKey)) { New-Item $cmdKey -Force | Out-Null }
         if (-not $auto) { Set-ItemProperty $cmdKey -Name AutoRun -Value $autoCmd }
-        elseif ($auto -notlike '*PearUI*') { Set-ItemProperty $cmdKey -Name AutoRun -Value "$auto & $autoCmd" }
+        elseif ($auto -notlike '*Nimbus*') { Set-ItemProperty $cmdKey -Name AutoRun -Value "$auto & $autoCmd" }
     }
     else { Write-Warning 'Could not find or install Git for Windows; Linux commands were not added.' }
 }

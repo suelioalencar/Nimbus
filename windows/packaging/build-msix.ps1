@@ -1,9 +1,9 @@
-# Builds the Microsoft Store package: dist\PearUI-<version>.msix
+# Builds the Microsoft Store package: dist\Nimbus-<version>.msix
 #
 # Needs: .NET 10 SDK, the Windows 10/11 SDK (makeappx.exe, signtool.exe) and the Visual Studio C++ build tools for the native hook.
 #
 #   powershell -ExecutionPolicy Bypass -File packaging\build-msix.ps1 `
-#       -IdentityName "12345Publisher.PearUI" -Publisher "CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" -PublisherDisplayName "Guru Swarupa"
+#       -IdentityName "12345Publisher.Nimbus" -Publisher "CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" -PublisherDisplayName "Guru Swarupa"
 #
 # Take the three identity values from Partner Center (the product's "Product identity" page). The package is left UNSIGNED: upload it to
 # Partner Center and Microsoft signs it for free after certification. To try it on your own PC, sign it with a test certificate whose
@@ -12,9 +12,9 @@
 # The version comes from the newest git tag (v1.6.5 -> 1.6.5.0) or -Version. The Store reserves the last number (it must be 0).
 
 param(
-    [string]$IdentityName         = 'GuruSwarupa.PearUI',
-    [string]$Publisher            = 'CN=GuruSwarupa',
-    [string]$PublisherDisplayName = 'Guru Swarupa',
+    [string]$IdentityName         = 'Nimbus',
+    [string]$Publisher            = 'CN=Nimbus',
+    [string]$PublisherDisplayName = 'Nimbus',
     [string]$Version,
     [string]$PfxPath,
     [string]$PfxPassword,
@@ -24,7 +24,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $here    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root    = Split-Path -Parent $here
-$project = Join-Path $root 'src\PearUI\PearUI.csproj'
+$project = Join-Path $root 'src\Nimbus\Nimbus.csproj'
 $layout  = Join-Path $root 'dist\msix-layout'
 
 if (-not $Version) { $Version = (git -C $root describe --tags --abbrev=0 --match 'v*' 2>$null) }
@@ -35,7 +35,7 @@ if ($parts.Count -gt 3) { throw "Pass a three-part version (1.2.3); the Store bu
 while ($parts.Count -lt 3) { $parts += '0' }
 $msixVersion = ($parts -join '.') + '.0'
 $appVersion  = $parts -join '.'
-Write-Host "Building PearUI $msixVersion as an MSIX package" -ForegroundColor Cyan
+Write-Host "Building Nimbus $msixVersion as an MSIX package" -ForegroundColor Cyan
 
 # Tools from the newest installed Windows SDK.
 $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
@@ -56,11 +56,11 @@ if (-not (Test-Path (Join-Path $root 'native\PearHook\out\PearHook64.dll'))) { t
 
 Remove-Item $layout -Recurse -Force -ErrorAction SilentlyContinue
 dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true `
-    -p:Version=$appVersion -p:PearUIVersionLocked=true -p:DebugType=none -p:DebugSymbols=false -o $layout --nologo
+    -p:Version=$appVersion -p:NimbusVersionLocked=true -p:DebugType=none -p:DebugSymbols=false -o $layout --nologo
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
 
-$built = (Get-Item (Join-Path $layout 'PearUI.exe')).VersionInfo.FileVersion
-if (-not $built.StartsWith($appVersion)) { throw "Version mismatch: asked for $appVersion but PearUI.exe is $built." }
+$built = (Get-Item (Join-Path $layout 'Nimbus.exe')).VersionInfo.FileVersion
+if (-not $built.StartsWith($appVersion)) { throw "Version mismatch: asked for $appVersion but Nimbus.exe is $built." }
 if (-not (Test-Path (Join-Path $layout 'PearHook64.dll'))) { throw 'PearHook64.dll did not reach the package folder.' }
 
 # Logos and manifest.
@@ -71,7 +71,7 @@ $manifest = $manifest.Replace('{{IDENTITY_NAME}}', $IdentityName).Replace('{{PUB
     Replace('{{PUBLISHER_DISPLAY_NAME}}', $PublisherDisplayName).Replace('{{VERSION}}', $msixVersion)
 [IO.File]::WriteAllText((Join-Path $layout 'AppxManifest.xml'), $manifest, (New-Object Text.UTF8Encoding $false))
 
-$out = Join-Path $root "dist\PearUI-$msixVersion.msix"
+$out = Join-Path $root "dist\Nimbus-$msixVersion.msix"
 Remove-Item $out -ErrorAction SilentlyContinue
 & $makeappx pack /d $layout /p $out /o
 if ($LASTEXITCODE -ne 0) { throw 'makeappx failed.' }

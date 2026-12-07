@@ -1,0 +1,3 @@
+#!/bin/sh
+# Nimbus Terminal: "info" shows a summary of this PC (for bash, zsh, fish and other Linux-style shells).
+exec "$(dirname "$0")/Nimbus.exe" --info

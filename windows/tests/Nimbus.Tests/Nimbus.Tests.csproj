@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for Nimbus's pure logic. The app is a WinExe full of WPF, WinForms and P/Invoke, so instead of referencing it
+       this project compiles the plain-C# files it tests straight from src (see the Linked items). A file listed here
+       must stay free of WPF, WinForms, P/Invoke and SettingsStore, which keeps that logic easy to test. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <!-- The same version as the app, for the linked ICalExpansion. -->
+    <PackageReference Include="Ical.Net" Version="5.2.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Nimbus\Widgets\WidgetLayout.cs" Link="Linked\WidgetLayout.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\SavedFile.cs" Link="Linked\SavedFile.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\ShelfStore.cs" Link="Linked\ShelfStore.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\ICalDownload.cs" Link="Linked\ICalDownload.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\ICalExpansion.cs" Link="Linked\ICalExpansion.cs" />
+    <Compile Include="..\..\src\Nimbus\MenuBar\ClockPlacement.cs" Link="Linked\ClockPlacement.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\EnergySaverState.cs" Link="Linked\EnergySaverState.cs" />
+    <Compile Include="..\..\src\Nimbus\Shell\HotCornerGeometry.cs" Link="Linked\HotCornerGeometry.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\ChangeGate.cs" Link="Linked\ChangeGate.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\EfficiencyPolicy.cs" Link="Linked\EfficiencyPolicy.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\InputSourceLabel.cs" Link="Linked\InputSourceLabel.cs" />
+    <Compile Include="..\..\src\Nimbus\Launcher\UniversalQuery.cs" Link="Linked\UniversalQuery.cs" />
+  </ItemGroup>
+
+  <!-- The language tables are plain dictionaries (Loc.cs itself needs WPF and SettingsStore, so it stays out). -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Nimbus\Core\LocDe.cs" Link="Linked\Loc\LocDe.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocEs.cs" Link="Linked\Loc\LocEs.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocFr.cs" Link="Linked\Loc\LocFr.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocHi.cs" Link="Linked\Loc\LocHi.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocId.cs" Link="Linked\Loc\LocId.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocIt.cs" Link="Linked\Loc\LocIt.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocJa.cs" Link="Linked\Loc\LocJa.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocKo.cs" Link="Linked\Loc\LocKo.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocNl.cs" Link="Linked\Loc\LocNl.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocPl.cs" Link="Linked\Loc\LocPl.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocPtBr.cs" Link="Linked\Loc\LocPtBr.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocRu.cs" Link="Linked\Loc\LocRu.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocTr.cs" Link="Linked\Loc\LocTr.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocVi.cs" Link="Linked\Loc\LocVi.cs" />
+    <Compile Include="..\..\src\Nimbus\Core\LocZh.cs" Link="Linked\Loc\LocZh.cs" />
+  </ItemGroup>
+
+</Project>

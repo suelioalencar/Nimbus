@@ -13,11 +13,11 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "Guru Swarupa"
-            VALUE "FileDescription", "PearUI window buttons (runs inside apps while PearUI is on)"
+            VALUE "FileDescription", "Nimbus window buttons (runs inside apps while Nimbus is on)"
             VALUE "FileVersion", "1.0.0.0"
             VALUE "InternalName", "PearHook64"
             VALUE "OriginalFilename", "PearHook64.dll"
-            VALUE "ProductName", "PearUI"
+            VALUE "ProductName", "Nimbus"
             VALUE "ProductVersion", "1.0.0.0"
             VALUE "LegalCopyright", "Copyright (C) Guru Swarupa"
         END

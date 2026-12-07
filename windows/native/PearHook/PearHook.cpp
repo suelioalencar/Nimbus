@@ -186,7 +186,7 @@ bool LooksLikeGame(const wchar_t* path)
 bool IsSystemProcess(const wchar_t* name)
 {
     static const wchar_t* names[] = {
-        L"pearui.exe", L"searchhost.exe", L"startmenuexperiencehost.exe",
+        L"nimbus.exe", L"pearui.exe", L"searchhost.exe", L"startmenuexperiencehost.exe",
         L"shellexperiencehost.exe", L"textinputhost.exe", L"lockapp.exe", L"logonui.exe", L"dwm.exe", L"csrss.exe",
         L"winlogon.exe", L"consent.exe", L"securityhealthsystray.exe", L"widgets.exe", L"sihost.exe",
     };
