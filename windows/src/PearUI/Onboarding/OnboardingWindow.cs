@@ -365,10 +365,10 @@ public sealed class OnboardingWindow : OverlayWindow
             case "check":
                 outline = Group(Dot(24, 24, 17), Seg(15.5, 24.5, 21.5, 30.5), Seg(21.5, 30.5, 33, 18));
                 break;
-            default:          // "pear": the PearUI mark in a flat, muted green
-                return Disc(Color.FromRgb(0x6F, 0x9A, 0x3D), new Path
+            default:          // "pear": the Windows icon mark in Fluent blue
+                return Disc(Color.FromRgb(0x00, 0x78, 0xD4), new Path
                 {
-                    Data = PearLogo.CreateGeometry(), Fill = new SolidColorBrush(Color.FromRgb(0x6F, 0x9A, 0x3D)),
+                    Data = PearLogo.CreateGeometry(), Fill = new SolidColorBrush(Color.FromRgb(0x00, 0x78, 0xD4)),
                     Stretch = Stretch.Uniform, Width = 46, Height = 46,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 });

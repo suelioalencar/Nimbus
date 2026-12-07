@@ -183,6 +183,16 @@ public partial class App : Application
         // Transparency effects toggled in Windows (or by battery saver): rebuild surfaces in the right mode.
         SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.BeginInvoke(CheckGlassMode);
         ApplySettings(true);
+        Guard("snowair", () =>
+        {
+            if (SettingsStore.Current.SnowAirEnabled && SettingsStore.Current.SnowAirAutoStart)
+                _ = SnowAirBridge.EnsureRunningIfInstalledAsync(SettingsStore.Current.SnowAirExecutablePath);
+        });
+        Guard("universal file index", () =>
+        {
+            if (SettingsStore.Current.LauncherEnabled && SettingsStore.Current.LauncherSearchFiles)
+                Launcher.UniversalFileIndex.Instance.Start();
+        });
         Guard("stage manager", () => { if (SettingsStore.Current.StageManager) StageManager.StageManager.Instance.SetEnabled(true); });
 
         // First start: greet the user once the menu bar and Dock are up.

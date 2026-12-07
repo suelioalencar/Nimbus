@@ -111,6 +111,7 @@ public partial class MenuBarWindow : OverlayWindow
         SystemStatus.MediaChanged -= OnMediaChanged;
         BackgroundAppService.Instance.Changed -= OnBackgroundChanged;
         BackgroundAppService.PinsChanged -= RebuildPinnedApps;
+        DisposeSnowAirItems();
         ItemsChanged -= ApplyItemLayout;
         _appBar?.Dispose();
     }
@@ -370,6 +371,7 @@ public partial class MenuBarWindow : OverlayWindow
         var s = SettingsStore.Current;
         ClipboardButton.Visibility = s.ClipboardHistory ? Visibility.Visible : Visibility.Collapsed;
         UpdateExternalItems();
+        UpdateSnowAirItems();
 
         // More items: notifications, disks, brightness, and the microphone and camera while they are in use.
         NotificationsButton.Visibility = s.MenuBarShowNotifications ? Visibility.Visible : Visibility.Collapsed;

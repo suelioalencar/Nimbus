@@ -47,6 +47,7 @@ public partial class MenuBarWindow
         _overflowButton.Click += (_, _) => ToggleBarPopup(_overflowButton, () => new HiddenItemsPopup(HiddenNow(), Show));
 
         foreach (var item in _statusItems) WireStatusItem(item);
+        InitSnowAirItems();
         ItemsChanged += ApplyItemLayout;
         ApplyItemLayout();
     }
@@ -79,6 +80,7 @@ public partial class MenuBarWindow
 
     private List<GlassMenu.Entry> ItemMenu(StatusItem item)
     {
+        if (IsSnowAirToolItem(item)) return SnowAirToolMenu(item);
         var entries = new List<GlassMenu.Entry>();
         if (item.Key == "input")
         {
