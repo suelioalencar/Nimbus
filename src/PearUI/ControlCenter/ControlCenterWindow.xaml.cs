@@ -216,42 +216,66 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         // External monitors over DDC/CI: one slider each, labelled with the monitor's name. Reading DDC right after a drag returns stale
         // values, and rebuilding the sliders while one is held makes them jump, so the rows are built once and only their values follow.
         if (DateTime.UtcNow - MonitorBrightness.LastWriteUtc < TimeSpan.FromSeconds(3) || IsExternalDragging()) return;
-        var externals = await Task.Run(MonitorBrightness.List);
+        if (_listingExternals) return;   // the open refresh and the timer can overlap; two DDC reads at once make one of them fail
+        _listingExternals = true;
+        List<MonitorBrightness.Display> externals;
+        try { externals = await Task.Run(MonitorBrightness.List); }
+        finally { _listingExternals = false; }
         if (IsExternalDragging() || DateTime.UtcNow - MonitorBrightness.LastWriteUtc < TimeSpan.FromSeconds(3)) return;
-        BrightnessSlider.Visibility = b != null || externals.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        bool many = externals.Count + (b != null ? 1 : 0) > 1;
-        string keys = string.Join("|", externals.Select(MonitorBrightness.Key)) + (many ? "+" : "");
-        if (keys == _externalKeys)
-        {
-            foreach (var d in externals)
-                if (_externalSliders.TryGetValue(MonitorBrightness.Key(d), out var row)) { row.Display.Current = d.Current; row.Slider.Value = d.Percent; row.Last = d.Percent; }
-            return;
-        }
-        _externalKeys = keys;
-        _externalSliders.Clear();
-        ExternalDisplays.Children.Clear();
+
+        // DDC/CI reads fail now and then. A monitor that didn't answer keeps its slider (and value) instead of vanishing for one tick;
+        // only a monitor missing on several reads in a row is dropped.
+        var seen = new HashSet<string>();
+        bool added = false;
         foreach (var d in externals)
         {
-            if (many)
-                ExternalDisplays.Children.Add(new TextBlock { Text = d.Name, Style = (Style)FindResource("TileSub"), Margin = new Thickness(0, 8, 0, 4) });
-            var slider = new PearUI.Shell.PillSlider { Glyph = "", Value = d.Percent, Margin = new Thickness(0, many ? 0 : 6, 0, 0) };
-            var row = new ExternalRow { Display = d, Slider = slider, Last = d.Percent };
-            slider.UserChanged += (_, value) =>
+            string key = MonitorBrightness.Key(d);
+            seen.Add(key);
+            if (_externalSliders.TryGetValue(key, out var row))
             {
-                int v = (int)Math.Round(value);
-                if (v == row.Last) return;
-                row.Last = v;
-                MonitorBrightness.SetLatest(row.Display, v);
-            };
-            _externalSliders[MonitorBrightness.Key(d)] = row;
-            ExternalDisplays.Children.Add(slider);
+                row.Misses = 0;
+                row.Display.Current = d.Current;
+                row.Display.Min = d.Min; row.Display.Max = d.Max;
+                if (!row.Slider.IsMouseCaptureWithin) { row.Slider.Value = d.Percent; row.Last = d.Percent; }
+            }
+            else { _externalSliders[key] = new ExternalRow { Display = d, Last = d.Percent }; added = true; }
+        }
+        bool removed = false;
+        foreach (var key in _externalSliders.Keys.ToList())
+            if (!seen.Contains(key) && ++_externalSliders[key].Misses >= 4) { _externalSliders.Remove(key); removed = true; }
+
+        bool many = _externalSliders.Count + (b != null ? 1 : 0) > 1;
+        BrightnessSlider.Visibility = b != null || _externalSliders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (!added && !removed && many == _externalMany && ExternalDisplays.Children.Count > 0 == _externalSliders.Count > 0) return;
+        _externalMany = many;
+
+        ExternalDisplays.Children.Clear();
+        foreach (var row in _externalSliders.Values)
+        {
+            if (many)
+                ExternalDisplays.Children.Add(new TextBlock { Text = row.Display.Name, Style = (Style)FindResource("TileSub"), Margin = new Thickness(0, 8, 0, 4) });
+            if (row.Slider == null)
+            {
+                var slider = new PearUI.Shell.PillSlider { Glyph = "", Value = row.Last };
+                var r = row;
+                slider.UserChanged += (_, value) =>
+                {
+                    int v = (int)Math.Round(value);
+                    if (v == r.Last) return;
+                    r.Last = v;
+                    MonitorBrightness.SetLatest(r.Display, v);
+                };
+                row.Slider = slider;
+            }
+            row.Slider.Margin = new Thickness(0, many ? 0 : 6, 0, 0);
+            ExternalDisplays.Children.Add(row.Slider);
         }
     }
 
-    private sealed class ExternalRow { public MonitorBrightness.Display Display; public PearUI.Shell.PillSlider Slider; public int Last; }
+    private sealed class ExternalRow { public MonitorBrightness.Display Display; public PearUI.Shell.PillSlider Slider; public int Last; public int Misses; }
     private readonly Dictionary<string, ExternalRow> _externalSliders = new();
-    private string _externalKeys;
-    private bool IsExternalDragging() => _externalSliders.Values.Any(r => r.Slider.IsMouseCaptureWithin || r.Slider.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed);
+    private bool _externalMany, _listingExternals;
+    private bool IsExternalDragging() => _externalSliders.Values.Any(r => r.Slider != null && (r.Slider.IsMouseCaptureWithin || r.Slider.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed));
 
     private const string QuickShareApp = @"shell:AppsFolder\NearbyShare_21hpf16v5xp10!NearbyShare";
 
