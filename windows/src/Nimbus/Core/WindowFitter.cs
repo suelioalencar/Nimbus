@@ -23,6 +23,7 @@ public sealed class WindowFitter : IDisposable
     private readonly DispatcherTimer _settle = new() { Interval = TimeSpan.FromMilliseconds(450) };
     private readonly Dictionary<IntPtr, (int Count, DateTime Since)> _history = new();
     private readonly uint _ownPid = (uint)Environment.ProcessId;
+    private readonly HashSet<IntPtr> _giveUp = new();   // windows that resized themselves back: never touched again
 
     public WindowFitter()
     {
@@ -66,6 +67,7 @@ public sealed class WindowFitter : IDisposable
         if (Win32.IsIconic(hwnd) || Win32.IsZoomed(hwnd)) return; // the OS already fits maximized windows
         if (Win32.GetWindow(hwnd, Win32.GW_OWNER) != IntPtr.Zero) return; // dialogs follow their owner
         if (GameDetector.IsGameWindow(hwnd)) return; // games manage their own window
+        if (_giveUp.Contains(hwnd)) return;
         Win32.GetWindowThreadProcessId(hwnd, out uint pid);
         if (pid == _ownPid) return;
 
@@ -87,11 +89,15 @@ public sealed class WindowFitter : IDisposable
                       f.Right <= work.Right + Tolerance && f.Bottom <= work.Bottom + Tolerance;
         if (inside) return;
 
+        // A window as big as the work area or bigger is an app's own "maximised" state (Revit, Office, Electron apps with custom chrome).
+        // Shrinking it made it expand again, over and over, and the whole screen flickered.
+        if (f.Width >= work.Width - 8 && f.Height >= work.Height - 8) return;
+
         // Don't fight apps that keep re-expanding themselves.
         var now = DateTime.Now;
         if (_history.TryGetValue(hwnd, out var h) && (now - h.Since).TotalSeconds < 10)
         {
-            if (h.Count >= 3) return;
+            if (h.Count >= 2) { _giveUp.Add(hwnd); return; }
             _history[hwnd] = (h.Count + 1, h.Since);
         }
         else _history[hwnd] = (1, now);
