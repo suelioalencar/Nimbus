@@ -152,6 +152,10 @@ public class AppSettings
 
     // Dock
     public bool DockEnabled { get; set; } = true;
+    /// <summary>"Right", "Left", or "Bottom".</summary>
+    public string DockPosition { get; set; } = "Right";
+    /// <summary>Stretch the Dock across the full screen edge (Ubuntu-style panel) instead of a floating pill.</summary>
+    public bool DockFullEdge { get; set; } = true;
     public double DockIconSize { get; set; } = 48;
     /// <summary>
     /// Corner radius of the Dock plate in DIPs. -1 = automatic (the look PearUI always had). 0 to 50 sets it; a very large value
@@ -281,7 +285,7 @@ public static class SettingsStore
     }
 
     /// <summary>Bump when a default changes in a way that existing settings files must follow (see <see cref="Migrate"/>).</summary>
-    private const int CurrentVersion = 100;
+    private const int CurrentVersion = 101;
 
     /// <summary>
     /// A new default only reaches people who have no settings file yet: everyone upgrading keeps the value an older version saved.
@@ -321,6 +325,13 @@ public static class SettingsStore
             Current.InjectWindowControls = false;
             Current.HideWindowsCaptionButtons = false;
             Current.WindowAnimations = false;
+        }
+
+        // v101: Dock defaults to Right edge as a full-edge Ubuntu-style panel.
+        if (Current.SettingsVersion < 101)
+        {
+            Current.DockPosition = "Right";
+            Current.DockFullEdge = true;
         }
 
         Current.SettingsVersion = CurrentVersion;

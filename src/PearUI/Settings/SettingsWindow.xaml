@@ -527,6 +527,22 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
+                                <TextBlock Text="Dock position" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="DockPositionBox" Grid.Column="1" Width="140" VerticalAlignment="Center" Style="{StaticResource MacCombo}">
+                                    <ComboBoxItem Tag="Right" Content="Right"/>
+                                    <ComboBoxItem Tag="Bottom" Content="Bottom"/>
+                                    <ComboBoxItem Tag="Left" Content="Left"/>
+                                </ComboBox>
+                            </Grid>
+                            <Separator/>
+                            <CheckBox x:Name="DockFullEdgeBox" Content="Full-edge panel (Ubuntu style)"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Stretches the dock across the full height (or width) of the screen below the top menu bar."/>
+                            <Separator/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
                                 <TextBlock Text="Size" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal">
                                     <TextBlock Text="Small" FontSize="11" Opacity="0.6" VerticalAlignment="Center" Margin="0,0,8,0"/>

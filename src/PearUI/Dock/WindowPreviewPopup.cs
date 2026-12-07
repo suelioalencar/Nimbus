@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using PearUI.Core;
 using PearUI.Native;
 using PearUI.Shell;
@@ -9,12 +10,12 @@ using PearUI.Shell;
 namespace PearUI.Dock;
 
 /// <summary>
-/// The hover preview above a Dock icon (like the Windows taskbar): a live DWM thumbnail and the title
-/// of every window of the app. Click a card to bring that window forward; the × closes it.
+/// Live hover preview popup (WacOS previa.rs style): live DWM thumbnail, title below,
+/// and circular hover close button for each open window of a Dock app.
 /// </summary>
 internal sealed class WindowPreviewPopup : OverlayWindow
 {
-    private const double CardW = 230, ThumbH = 140;
+    private const double CardW = 210, ThumbH = 128, Pad = 10, Gap = 10;
 
     private sealed class Card
     {
@@ -24,51 +25,121 @@ internal sealed class WindowPreviewPopup : OverlayWindow
     }
 
     private readonly List<Card> _cards = new();
+    private readonly Border _root;
+
     public string AppKey { get; }
 
     public WindowPreviewPopup(RunningApp app, string fallbackName) : base(SurfaceKind.Popup, noActivate: true)
     {
         AppKey = app.Key;
         Title = "PearUI Window Preview";
-        FallbackCornerRadius = 14;
+        FallbackCornerRadius = 12;
         SizeToContent = SizeToContent.WidthAndHeight;
         ShowActivated = false;
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8) };
-        foreach (var w in app.Windows.Take(8)) row.Children.Add(MakeCard(w, fallbackName));
-        Content = row;
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var windows = app.Windows.Take(8).ToList();
+        for (int i = 0; i < windows.Count; i++)
+        {
+            var card = MakeCard(windows[i], fallbackName);
+            if (i > 0 && card is FrameworkElement fe)
+                fe.Margin = new Thickness(Gap, 0, 0, 0);
+            row.Children.Add(card);
+        }
+
+        _root = new Border
+        {
+            Padding = new Thickness(Pad),
+            CornerRadius = new CornerRadius(12),
+            BorderThickness = new Thickness(1),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)),
+            Child = row,
+        };
+        Content = _root;
         Closed += (_, _) => ReleaseThumbs();
     }
 
     private UIElement MakeCard(AppWindow w, string fallbackName)
     {
         string title = string.IsNullOrWhiteSpace(w.Title) ? fallbackName : w.Title;
+        var hwnd = w.Hwnd;
+        bool minimized = Win32.IsIconic(hwnd);
 
-        var label = new TextBlock { Text = title, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var thumb = new Border
+        {
+            Height = ThumbH,
+            CornerRadius = new CornerRadius(6),
+            Background = minimized
+                ? new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF))
+                : new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)),
+        };
+
+        var label = new TextBlock
+        {
+            Text = title,
+            FontSize = 11.5,
+            TextAlignment = TextAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(2, 6, 2, 0),
+        };
         label.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
 
-        var close = new TextBlock { Text = "✕", FontSize = 11, Opacity = 0, Margin = new Thickness(8, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
-        close.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-        DockPanel.SetDock(close, System.Windows.Controls.Dock.Right);
-
-        var head = new DockPanel { Margin = new Thickness(2, 0, 2, 6), Height = 18 };
-        head.Children.Add(close);
-        head.Children.Add(label);
-
-        var thumb = new Border { Height = ThumbH, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
-        var stack = new StackPanel { Width = CardW };
-        stack.Children.Add(head);
+        var stack = new StackPanel();
         stack.Children.Add(thumb);
+        stack.Children.Add(label);
 
-        var frame = new Border { Padding = new Thickness(8), Margin = new Thickness(2), CornerRadius = new CornerRadius(10), Child = stack, Background = Brushes.Transparent };
-        var card = new Card { Frame = frame, Thumb = thumb, Window = w };
-        _cards.Add(card);
+        var closeDefaultBg = new SolidColorBrush(Color.FromArgb(0xD8, 0x2A, 0x2A, 0x2E));
+        var closeHoverBg = new SolidColorBrush(Color.FromRgb(0xE8, 0x11, 0x23));
+        var closeIcon = new TextBlock
+        {
+            Text = "✕",
+            FontSize = 10,
+            Foreground = Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var closeBtn = new Border
+        {
+            Width = 20,
+            Height = 20,
+            CornerRadius = new CornerRadius(10),
+            Background = closeDefaultBg,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 4, 4, 0),
+            Opacity = 0,
+            Cursor = Cursors.Hand,
+            Child = closeIcon,
+        };
 
-        var hwnd = w.Hwnd;
-        frame.MouseEnter += (_, _) => { frame.SetResourceReference(Border.BackgroundProperty, "Brush.Hover"); close.Opacity = 0.7; };
-        frame.MouseLeave += (_, _) => { frame.Background = Brushes.Transparent; close.Opacity = 0; };
-        close.MouseEnter += (_, _) => close.Opacity = 1;
-        close.MouseLeftButtonUp += (_, e) =>
+        var grid = new Grid();
+        grid.Children.Add(stack);
+        grid.Children.Add(closeBtn);
+
+        var frame = new Border
+        {
+            Width = CardW,
+            Padding = new Thickness(6),
+            CornerRadius = new CornerRadius(8),
+            Background = Brushes.Transparent,
+            Cursor = Cursors.Hand,
+            Child = grid,
+        };
+        _cards.Add(new Card { Frame = frame, Thumb = thumb, Window = w });
+
+        frame.MouseEnter += (_, _) =>
+        {
+            frame.SetResourceReference(Border.BackgroundProperty, "Brush.Hover");
+            closeBtn.Opacity = 1;
+        };
+        frame.MouseLeave += (_, _) =>
+        {
+            frame.Background = Brushes.Transparent;
+            closeBtn.Opacity = 0;
+        };
+        closeBtn.MouseEnter += (_, _) => closeBtn.Background = closeHoverBg;
+        closeBtn.MouseLeave += (_, _) => closeBtn.Background = closeDefaultBg;
+        closeBtn.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
             WindowTracker.Close(hwnd);
@@ -76,8 +147,8 @@ internal sealed class WindowPreviewPopup : OverlayWindow
         };
         frame.MouseLeftButtonUp += (_, _) =>
         {
-            if (Win32.IsIconic(hwnd)) PearUI.WindowControls.WindowAnimator.Restore(hwnd, activate: true);
-            else Win32.ActivateWindow(hwnd);
+            if (Win32.IsIconic(hwnd)) Win32.ShowWindow(hwnd, Win32.SW_RESTORE);
+            Win32.ActivateWindow(hwnd);
             Close();
         };
         return frame;
@@ -86,18 +157,77 @@ internal sealed class WindowPreviewPopup : OverlayWindow
     /// <summary>Shows the popup centred above <paramref name="centerXPx"/>, its bottom edge at <paramref name="bottomPx"/>.</summary>
     public void ShowAbove(int centerXPx, int bottomPx, System.Windows.Forms.Screen screen)
     {
+        ShowAt(screen, centerXPx, bottomPx - 1, (w, h, work, bounds) =>
+        {
+            int minX = bounds.Left + 8;
+            int maxX = Math.Max(minX, bounds.Right - w - 8);
+            int minY = Math.Max(bounds.Top, work.Top) + 8;
+            int maxY = Math.Max(minY, bounds.Bottom - h - 8);
+            int x = Math.Clamp(centerXPx - w / 2, minX, maxX);
+            int y = Math.Clamp(bottomPx - h, minY, maxY);
+            return (x, y);
+        });
+    }
+
+    /// <summary>Shows the popup to the left of <paramref name="rightPx"/>, vertically centred on <paramref name="centerYPx"/>.</summary>
+    public void ShowLeftOf(int rightPx, int centerYPx, System.Windows.Forms.Screen screen)
+    {
+        ShowAt(screen, rightPx - 1, centerYPx, (w, h, work, bounds) =>
+        {
+            int minX = bounds.Left + 8;
+            int maxX = Math.Max(minX, bounds.Right - w - 8);
+            int minY = Math.Max(bounds.Top, work.Top) + 8;
+            int maxY = Math.Max(minY, Math.Min(bounds.Bottom, work.Bottom) - h - 8);
+            int x = Math.Clamp(rightPx - w, minX, maxX);
+            int y = Math.Clamp(centerYPx - h / 2, minY, maxY);
+            return (x, y);
+        });
+    }
+
+    /// <summary>Shows the popup to the right of <paramref name="leftPx"/>, vertically centred on <paramref name="centerYPx"/>.</summary>
+    public void ShowRightOf(int leftPx, int centerYPx, System.Windows.Forms.Screen screen)
+    {
+        ShowAt(screen, leftPx + 1, centerYPx, (w, h, work, bounds) =>
+        {
+            int minX = bounds.Left + 8;
+            int maxX = Math.Max(minX, bounds.Right - w - 8);
+            int minY = Math.Max(bounds.Top, work.Top) + 8;
+            int maxY = Math.Max(minY, Math.Min(bounds.Bottom, work.Bottom) - h - 8);
+            int x = Math.Clamp(leftPx, minX, maxX);
+            int y = Math.Clamp(centerYPx - h / 2, minY, maxY);
+            return (x, y);
+        });
+    }
+
+    private void ShowAt(
+        System.Windows.Forms.Screen screen,
+        int probeXPx,
+        int probeYPx,
+        Func<int, int, System.Drawing.Rectangle, System.Drawing.Rectangle, (int X, int Y)> computePos)
+    {
         var helper = new System.Windows.Interop.WindowInteropHelper(this);
         helper.EnsureHandle();
-        Win32.SetWindowPos(helper.Handle, Win32.HWND_TOPMOST, centerXPx, bottomPx - 1, 1, 1, Win32.SWP_NOACTIVATE); // land on the right monitor (DPI)
+        Win32.SetWindowPos(helper.Handle, Win32.HWND_TOPMOST, probeXPx, probeYPx, 1, 1, Win32.SWP_NOACTIVATE);
+
+        _root.Opacity = 0;
+        if (!IsGlass) Opacity = 0;
         Show();
         UpdateLayout();
 
         double s = DpiScale;
-        int w = (int)Math.Ceiling(ActualWidth * s), h = (int)Math.Ceiling(ActualHeight * s);
-        int x = Math.Clamp(centerXPx - w / 2, screen.Bounds.Left + 8, Math.Max(screen.Bounds.Left + 8, screen.Bounds.Right - w - 8));
-        PlacePx(x, bottomPx - h, w, h);
+        int w = (int)Math.Ceiling(ActualWidth * s);
+        int h = (int)Math.Ceiling(ActualHeight * s);
+        var (x, y) = computePos(w, h, screen.WorkingArea, screen.Bounds);
+        PlacePx(x, y, w, h);
         UpdateLayout();
         AttachThumbs(s);
+
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        _root.BeginAnimation(OpacityProperty, fade);
+        if (!IsGlass) BeginAnimation(OpacityProperty, fade);
     }
 
     private void AttachThumbs(double scale)

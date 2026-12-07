@@ -170,6 +170,11 @@ public partial class SettingsWindow : Shell.OverlayWindow
         MacIconsKeyBox.Password = S.MacIconsApiKey ?? "";
 
         DockEnabled.IsChecked = S.DockEnabled;
+        DockPositionBox.SelectedIndex = 0;
+        foreach (ComboBoxItem i in DockPositionBox.Items)
+            if (string.Equals((string)i.Tag, S.DockPosition, StringComparison.OrdinalIgnoreCase))
+                DockPositionBox.SelectedItem = i;
+        DockFullEdgeBox.IsChecked = S.DockFullEdge;
         DockIconSize.Value = S.DockIconSize;
         DockCornerRadius.Value = S.DockCornerRadius < 0 ? 14 : Math.Min(S.DockCornerRadius, DockCornerRadius.Maximum);
         DockMagnification.IsChecked = S.DockMagnification;
@@ -351,6 +356,13 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(MacIconsEnabledBox, v => { S.MacIconsEnabled = v; RefreshMacIcons(); });
         MacIconsKeyBox.PasswordChanged += (_, _) => { if (_loading) return; S.MacIconsApiKey = MacIconsKeyBox.Password.Trim(); Changed(); };
         Bool(DockEnabled, v => S.DockEnabled = v);
+        DockPositionBox.SelectionChanged += (_, _) =>
+        {
+            if (_loading || DockPositionBox.SelectedItem is not ComboBoxItem item) return;
+            S.DockPosition = item.Tag as string ?? "Right";
+            Changed();
+        };
+        Bool(DockFullEdgeBox, v => S.DockFullEdge = v);
         Bool(DockMagnification, v => S.DockMagnification = v);
         Bool(DockAutoHide, v => S.DockAutoHide = v);
         Bool(DockShowRunningApps, v => S.DockShowRunningApps = v);

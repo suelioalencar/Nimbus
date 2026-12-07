@@ -3,7 +3,9 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using PearUI.Core;
 using PearUI.MenuBar;
 using PearUI.Native;
@@ -13,10 +15,9 @@ using Forms = System.Windows.Forms;
 
 namespace PearUI.ControlCenter;
 
-/// <summary>Drop-down panel with Wi‑Fi, Bluetooth, dark mode, brightness, volume and media controls.</summary>
+/// <summary>Drop-down panel with Wi‑Fi, Bluetooth, AirDrop, Focus, brightness, volume and media controls.</summary>
 public partial class ControlCenterWindow : Shell.OverlayWindow
 {
-    private bool _updating;
     private DateTime _shownAt;
     private DateTime _hiddenAt;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -24,8 +25,9 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
     private readonly DispatcherTimer _sync = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private bool _syncing;
 
-    public ControlCenterWindow() : base(Shell.SurfaceKind.Transparent, noActivate: false) // no box behind the cards: each card is its own glass
+    public ControlCenterWindow() : base(Shell.SurfaceKind.Popup, noActivate: false)
     {
+        FallbackCornerRadius = 18;
         InitializeComponent();
         ApplyTileBrushes();
         BuildQuick();
@@ -34,6 +36,16 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         _refresh.Tick += async (_, _) => await RefreshAsync(lightweight: true);
         _sync.Tick += async (_, _) => await SyncSlidersAsync();
         SystemStatus.MediaChanged += () => Dispatcher.BeginInvoke(async () => { if (IsVisible) await RefreshAsync(lightweight: true); });
+    }
+
+    protected override Color GlassTint => ThemeManager.IsDark
+        ? Color.FromArgb(0x18, 0x1C, 0x1C, 0x1F)
+        : Color.FromArgb(0x28, 0xF5, 0xF5, 0xF7);
+
+    protected override void ApplyGlass()
+    {
+        base.ApplyGlass();
+        Backdrop.SetCorners(Handle, true, null);
     }
 
     private void Stage_Click(object sender, RoutedEventArgs e)
@@ -50,29 +62,32 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         ShowPanel(screen);
     }
 
-    // The cards sit on the frosted panel, so they are only lightly tinted.
     private void ApplyTileBrushes()
     {
         bool dark = ThemeManager.IsDark;
-        static System.Windows.Media.SolidColorBrush B(byte a, byte r, byte g, byte b) =>
-            new(System.Windows.Media.Color.FromArgb(a, r, g, b));
-        // The macOS 26 look: round, clear cards with a bright rim, like liquid glass.
-        // With no panel behind them the cards have to hold up on their own over any wallpaper, so they are mostly solid.
-        static System.Windows.Media.LinearGradientBrush Glass(byte a, System.Windows.Media.Color top, System.Windows.Media.Color bottom) =>
-            new(System.Windows.Media.Color.FromArgb(a, top.R, top.G, top.B), System.Windows.Media.Color.FromArgb(a, bottom.R, bottom.G, bottom.B), 90);
-        Resources["Brush.Tile"] = dark
-            ? Glass(0xEC, System.Windows.Media.Color.FromRgb(0x3A, 0x3D, 0x46), System.Windows.Media.Color.FromRgb(0x24, 0x26, 0x2D))
-            : Glass(0xF4, System.Windows.Media.Color.FromRgb(0xFF, 0xFF, 0xFF), System.Windows.Media.Color.FromRgb(0xEE, 0xF0, 0xF5));
-        Resources["Brush.TileIcon"] = dark ? B(0x4D, 0xFF, 0xFF, 0xFF) : B(0x26, 0x00, 0x00, 0x00);
-        Resources["Brush.SliderTrack"] = dark ? B(0x59, 0xFF, 0xFF, 0xFF) : B(0x33, 0x00, 0x00, 0x00);
-        Resources["Brush.Separator"] = dark ? B(0x80, 0xFF, 0xFF, 0xFF) : B(0x55, 0x00, 0x00, 0x00);
-        Resources["Brush.CardEdge"] = dark ? B(0x5A, 0xFF, 0xFF, 0xFF) : B(0xB0, 0xFF, 0xFF, 0xFF);   // the bright rim of each card
-        Resources["CC.Card"] = new CornerRadius(28);
-        Resources["CC.Tile"] = new CornerRadius(22);
+        static SolidColorBrush B(byte a, byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
+        // Sober macOS Sequoia Control Center palette over unified DWM Acrylic blur.
+        Resources["Brush.CCOuterBg"] = dark ? B(0xB8, 0x1C, 0x1C, 0x1F) : B(0xCC, 0xF5, 0xF5, 0xF7);
+        Resources["Brush.CCOuterBorder"] = dark ? B(0x24, 0xFF, 0xFF, 0xFF) : B(0x22, 0x00, 0x00, 0x00);
+        Resources["Brush.Tile"] = dark ? B(0x17, 0xFF, 0xFF, 0xFF) : B(0x8C, 0xFF, 0xFF, 0xFF);
+        Resources["Brush.CardEdge"] = dark ? B(0x1A, 0xFF, 0xFF, 0xFF) : B(0x12, 0x00, 0x00, 0x00);
+        Resources["Brush.TileIcon"] = dark ? B(0x29, 0xFF, 0xFF, 0xFF) : B(0x1A, 0x00, 0x00, 0x00);
+        Resources["Brush.CCAccent"] = B(0xFF, 0x0A, 0x84, 0xFF);
+        Resources["Brush.CCFocusAccent"] = B(0xFF, 0x5E, 0x5C, 0xE6);
+        Resources["Brush.CCSquareActive"] = B(0xD9, 0x0A, 0x78, 0xFF);
+        Resources["Brush.CCMediaFallback"] = dark ? B(0x22, 0xFF, 0xFF, 0xFF) : B(0x14, 0x00, 0x00, 0x00);
+        Resources["Brush.SliderTrack"] = dark ? B(0x38, 0xFF, 0xFF, 0xFF) : B(0x1F, 0x00, 0x00, 0x00);
     }
 
     private void ShowPanel(Forms.Screen screen)
     {
+        QuickCard.Visibility = Visibility.Collapsed;
         if (_editing) { _editing = false; BuildQuick(); }
         ApplyTileBrushes();
         double s = Win32.GetScaleForScreen(screen);
@@ -81,8 +96,9 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         var hwnd = new WindowInteropHelper(this).Handle;
         int w = (int)Math.Ceiling(Width * s);
         Win32.SetWindowPos(hwnd, Win32.HWND_TOPMOST,
-            screen.Bounds.Right - w + (int)(6 * s),                                  // the cards end 8 px from the screen edge (14 px of shadow margin)
-            screen.Bounds.Top + (int)((MenuBarWindow.BarHeight + 6 - 14) * s), 0, 0, Win32.SWP_NOSIZE);
+            screen.Bounds.Right - w - (int)Math.Round(8 * s),
+            screen.Bounds.Top + (int)Math.Round((MenuBarWindow.BarHeight + 6) * s),
+            0, 0, Win32.SWP_NOSIZE);
         Activate();
         Win32.SetForegroundWindow(hwnd);
         _ = RefreshAsync(lightweight: false);
@@ -100,47 +116,60 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
 
     private async Task RefreshAsync(bool lightweight)
     {
-        _updating = true;
-        try
+        var net = SystemStatus.GetNetwork();
+        if (!lightweight)
         {
-            var net = SystemStatus.GetNetwork();
-            if (!lightweight)
-            {
-                var wifi = await SystemStatus.GetRadioStateAsync(RadioKind.WiFi);
-                WifiToggle.IsEnabled = wifi != null;
-                WifiToggle.IsChecked = wifi == true;
+            var wifi = await SystemStatus.GetRadioStateAsync(RadioKind.WiFi);
+            WifiToggle.IsEnabled = wifi != null;
+            WifiToggle.IsChecked = wifi == true;
 
-                var bt = await SystemStatus.GetRadioStateAsync(RadioKind.Bluetooth);
-                BluetoothToggle.IsEnabled = bt != null;
-                BluetoothToggle.IsChecked = bt == true;
-                await SyncBrightnessAsync(first: true);
-                await RefreshQuickAsync();
-            }
-
-            WifiName.Text = net.Connected ? (net.IsWifi ? net.Name ?? Loc.T("Connected") : "Ethernet: " + (net.Name ?? Loc.T("Connected")))
-                : WifiToggle.IsChecked == true ? "Not connected" : "Off";
-
-            bool stage = StageManager.StageManager.Instance.Enabled;
-            StageToggle.IsChecked = stage;
-
-            FocusToggle.IsChecked = SystemStatus.GetDoNotDisturb();
-            DarkToggle.IsChecked = ThemeManager.IsDark; // what PearUI shows, not only what Windows is set to
-            FocusSub.Text = FocusToggle.IsChecked == true ? Loc.T("Do Not Disturb") : Loc.T("Off");
-            BluetoothSub.Text = !BluetoothToggle.IsEnabled ? Loc.T("Unavailable") : BluetoothToggle.IsChecked == true ? Loc.T("On") : Loc.T("Off");
-            DarkSub.Text = DarkToggle.IsChecked == true ? Loc.T("On") : Loc.T("Off");
-
-            SyncVolume();
-
-            var media = await SystemStatus.GetMediaDetailAsync();
-            bool hasMedia = media != null && !string.IsNullOrWhiteSpace(media.Title);
-            MediaTitle.Text = hasMedia ? media.Title : Loc.T("Not Playing");
-            MediaArtist.Text = hasMedia ? media.Artist : "";
-            MediaArt.ImageSource = hasMedia ? media.Art : null;
-            PlayGlyph.Text = hasMedia && media.Playing ? "" : "";
+            var bt = await SystemStatus.GetRadioStateAsync(RadioKind.Bluetooth);
+            BluetoothToggle.IsEnabled = bt != null;
+            BluetoothToggle.IsChecked = bt == true;
+            await SyncBrightnessAsync();
+            if (QuickCard.Visibility == Visibility.Visible) await RefreshQuickAsync();
         }
-        finally { _updating = false; }
+
+        WifiName.Text = net.Connected
+            ? (net.IsWifi ? net.Name ?? Loc.T("Connected") : "Ethernet: " + (net.Name ?? Loc.T("Connected")))
+            : WifiToggle.IsChecked == true ? Loc.T("Not Connected") : Loc.T("Off");
+
+        StageToggle.IsChecked = StageManager.StageManager.Instance.Enabled;
+
+        bool dnd = SystemStatus.GetDoNotDisturb();
+        FocusToggle.IsChecked = dnd;
+        FocusSub.Visibility = dnd ? Visibility.Visible : Visibility.Collapsed;
+        FocusSub.Text = Loc.T("Do Not Disturb");
+
+        BluetoothSub.Text = !BluetoothToggle.IsEnabled ? Loc.T("Unavailable")
+            : BluetoothToggle.IsChecked == true ? Loc.T("On") : Loc.T("Off");
+
+        bool nearby = IsNearbySharingOn();
+        AirDropToggle.IsChecked = nearby;
+        AirDropSub.Text = nearby ? Loc.T("Nearby") : Loc.T("Off");
+
+        SyncVolume();
+
+        var media = await SystemStatus.GetMediaDetailAsync();
+        bool hasMedia = media != null && !string.IsNullOrWhiteSpace(media.Title);
+        MediaTitle.Text = hasMedia ? media.Title : Loc.T("Not Playing");
+        string artist = hasMedia ? (media.Artist ?? "") : "";
+        MediaArtist.Text = artist;
+        MediaArtist.Visibility = string.IsNullOrWhiteSpace(artist) ? Visibility.Collapsed : Visibility.Visible;
+        MediaArt.ImageSource = hasMedia ? media.Art : null;
+        PlayGlyph.Text = hasMedia && media.Playing ? "\uE769" : "\uE768";
     }
 
+    private static bool IsNearbySharingOn()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CDP");
+            if (k?.GetValue("CdpSessionUserAuthzPolicy") is int sess && sess == 0) return false;
+            return k?.GetValue("NearShareChannelUserAuthzPolicy") is int v && v >= 1;
+        }
+        catch { return false; }
+    }
 
     // ---------- live slider sync ----------
     private async Task SyncSlidersAsync()
@@ -150,7 +179,7 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         try
         {
             SyncVolume();
-            await SyncBrightnessAsync(first: false);
+            await SyncBrightnessAsync();
         }
         finally { _syncing = false; }
     }
@@ -162,11 +191,11 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         bool mute = AudioVolume.GetMute();
         VolumeSlider.IsEnabled = v >= 0;
         if (v >= 0) VolumeSlider.Value = Math.Round(v * 100);
-        MuteGlyph.Text = mute ? "\uE74F" : "\uE767";
+        MuteGlyph.Text = mute ? "\uE74F" : "\uE7F5";
         VolumeSlider.Glyph = VolumeIcon(Math.Max(v, 0) * 100, mute);
     }
 
-    private async Task SyncBrightnessAsync(bool first)
+    private async Task SyncBrightnessAsync()
     {
         if (BrightnessSlider.IsMouseCaptured) return;
         int? b = await Task.Run(SystemStatus.GetBrightness); // WMI is slow: keep it off the UI thread
@@ -177,8 +206,10 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
 
     private void Focus_Click(object sender, RoutedEventArgs e)
     {
-        SystemStatus.SetDoNotDisturb(FocusToggle.IsChecked == true);
-        FocusSub.Text = FocusToggle.IsChecked == true ? Loc.T("Do Not Disturb") : Loc.T("Off");
+        bool dnd = FocusToggle.IsChecked == true;
+        SystemStatus.SetDoNotDisturb(dnd);
+        FocusSub.Visibility = dnd ? Visibility.Visible : Visibility.Collapsed;
+        FocusSub.Text = Loc.T("Do Not Disturb");
     }
 
     // ---------- toggles ----------
@@ -196,19 +227,18 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         await RefreshAsync(false);
     }
 
-    private void Dark_Click(object sender, RoutedEventArgs e)
+    private void AirDrop_Click(object sender, RoutedEventArgs e)
     {
-        bool dark = DarkToggle.IsChecked == true;
-        SystemStatus.SetSystemDark(dark);
-        // The button switches the whole desktop's appearance: PearUI has to follow too, even if its own
-        // theme had been pinned to Light or Dark (for example by the welcome tour).
-        if (SettingsStore.Current.Theme != "System")
-        {
-            SettingsStore.Current.Theme = "System";
-            SettingsStore.Save();
-        }
-        ThemeManager.Apply();
-        DarkSub.Text = dark ? Loc.T("On") : Loc.T("Off");
+        AirDropToggle.IsChecked = IsNearbySharingOn();
+        HidePanel();
+        Launch.Settings("crossdevice");
+    }
+
+    private async void AirDrop_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        await DarkModeTile.SetAsync(!ThemeManager.IsDark);
+        if (QuickCard.Visibility == Visibility.Visible) await RefreshQuickAsync();
     }
 
     // ---------- sliders ----------
@@ -223,12 +253,12 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
     }
 
     private static string VolumeIcon(double v, bool mute) =>
-        mute || v < 1 ? "" : v < 34 ? "" : v < 67 ? "" : "";
+        mute || v < 1 ? "\uE74F" : v < 34 ? "\uE993" : v < 67 ? "\uE994" : "\uE995";
 
     private void Volume_Changed(object sender, double value)
     {
         AudioVolume.SetVolume((float)(value / 100.0));
-        MuteGlyph.Text = "";
+        MuteGlyph.Text = "\uE7F5";
         VolumeSlider.Glyph = VolumeIcon(value, false);
     }
 
@@ -236,14 +266,20 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
     {
         bool mute = !AudioVolume.GetMute();
         AudioVolume.SetMute(mute);
-        MuteGlyph.Text = mute ? "" : "";
+        MuteGlyph.Text = mute ? "\uE74F" : "\uE7F5";
         VolumeSlider.Glyph = VolumeIcon(VolumeSlider.Value, mute);
+    }
+
+    private void Mute_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        HidePanel();
+        Launch.Settings("sound");
     }
 
     // ---------- media ----------
     private async void PlayPause_Click(object sender, RoutedEventArgs e) { await SystemStatus.MediaPlayPauseAsync(); await Task.Delay(250); await RefreshAsync(true); }
     private async void Next_Click(object sender, RoutedEventArgs e) { await SystemStatus.MediaNextAsync(); await Task.Delay(400); await RefreshAsync(true); }
-    private async void Prev_Click(object sender, RoutedEventArgs e) { await SystemStatus.MediaPreviousAsync(); await Task.Delay(400); await RefreshAsync(true); }
 
     // ---------- quick tiles ----------
     private readonly Dictionary<QuickTile, ToggleButton> _quick = new();
@@ -251,8 +287,12 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
 
     private ToggleButton MakeTileButton(QuickTile tile) => new()
     {
-        Style = (Style)FindResource("SquareTile"), Tag = Loc.T(tile.Label), Margin = new Thickness(3), Height = 68, ToolTip = Loc.T(tile.FullName ?? tile.Label),
-        Content = new TextBlock { Style = (Style)FindResource("Icon"), Text = tile.Glyph, FontSize = 17 },
+        Style = (Style)FindResource("SquareTile"),
+        Tag = Loc.T(tile.Label),
+        Margin = new Thickness(3),
+        Height = 62,
+        ToolTip = Loc.T(tile.FullName ?? tile.Label),
+        Content = new TextBlock { Style = (Style)FindResource("Icon"), Text = tile.Glyph, FontSize = 16 },
     };
 
     /// <summary>A small round button on a tile in edit mode (remove, move, add).</summary>
@@ -262,7 +302,7 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         {
             Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, ToolTip = Loc.T(tip),
             Margin = new Thickness(3), HorizontalAlignment = side, VerticalAlignment = VerticalAlignment.Top,
-            Background = (System.Windows.Media.Brush)FindResource("Brush.TileIcon"),
+            Background = (Brush)FindResource("Brush.TileIcon"),
             Child = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
         chip.MouseLeftButtonUp += (_, e) => { e.Handled = true; act(); };
@@ -294,9 +334,10 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
             QuickGrid.Children.Add(cell);
         }
 
-        QuickEdit.Text = Loc.T(_editing ? "Done" : "Edit Controls");
+        QuickEditModeBtn.Content = Loc.T(_editing ? "Done" : "Edit Controls");
+        PearSettingsBtn.Content = Loc.T("PearUI Settings…");
         QuickEditPanel.Visibility = _editing ? Visibility.Visible : Visibility.Collapsed;
-        if (!_editing) { if (IsVisible) _ = RefreshQuickAsync(); return; }
+        if (!_editing) { if (IsVisible && QuickCard.Visibility == Visibility.Visible) _ = RefreshQuickAsync(); return; }
 
         var unused = QuickTiles.All.Where(t => !chosen.Contains(t)).ToList();
         QuickAddTitle.Visibility = unused.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -305,7 +346,7 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
             var button = MakeTileButton(tile);
             button.IsHitTestVisible = false;
             button.Opacity = 0.75;
-            var cell = new Grid { Background = System.Windows.Media.Brushes.Transparent, Cursor = Cursors.Hand };
+            var cell = new Grid { Background = Brushes.Transparent, Cursor = Cursors.Hand };
             cell.Children.Add(button);
             Action add = () => { chosen.Add(tile); QuickTiles.Save(chosen); BuildQuick(); };
             cell.Children.Add(Chip("+", "Add", HorizontalAlignment.Right, add));
@@ -314,13 +355,30 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         }
     }
 
-    private void QuickEdit_Click(object sender, MouseButtonEventArgs e)
+    private void QuickEdit_Click(object sender, RoutedEventArgs e)
+    {
+        bool show = QuickCard.Visibility != Visibility.Visible;
+        QuickCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show)
+        {
+            if (_editing) { _editing = false; BuildQuick(); }
+            _ = RefreshQuickAsync();
+        }
+    }
+
+    private void QuickEditMode_Click(object sender, RoutedEventArgs e)
     {
         _editing = !_editing;
         BuildQuick();
     }
 
-    /// <summary>Reads each toggle's real state (airplane mode, hotspot, location) and greys out the ones this PC cannot do.</summary>
+    private void PearSettings_Click(object sender, RoutedEventArgs e)
+    {
+        HidePanel();
+        App.Instance.ShowSettings();
+    }
+
+    /// <summary>Reads each toggle's real state (airplane mode, hotspot, dark mode, location) and greys out unavailable ones.</summary>
     private async Task RefreshQuickAsync()
     {
         foreach (var (tile, button) in _quick.ToList())

@@ -119,25 +119,37 @@ public sealed class StageStripWindow : OverlayWindow
             free = f.Left >= stripRight || f.Bottom <= wa.Top || f.Top >= wa.Bottom;
         }
 
-        // Edge reveal: push the pointer against the left edge.
+        // Edge reveal: push the pointer against the left edge of THIS monitor.
+        // Never trigger when the cursor has crossed onto another monitor to the left (p.X < b.Left),
+        // and require a macOS-style dwell when another display sits adjacent to the left edge.
         bool buttons = Forms.Control.MouseButtons != Forms.MouseButtons.None;
+        bool hasLeftMonitor = Forms.Screen.AllScreens.Any(other =>
+            other.DeviceName != Screen.DeviceName &&
+            other.Bounds.Right <= b.Left + 4 &&
+            other.Bounds.Right >= b.Left - 12 &&
+            p.Y >= other.Bounds.Top && p.Y <= other.Bounds.Bottom);
+
         if (!_revealedByEdge)
         {
-            bool atEdge = !buttons && p.X <= b.Left + 1 && p.Y > wa.Top && p.Y < wa.Bottom;
+            int band = hasLeftMonitor ? 4 : 2;
+            int dwellMs = hasLeftMonitor ? 320 : 120;
+            bool atEdge = !buttons && p.X >= b.Left && p.X <= b.Left + band && p.Y > wa.Top && p.Y < wa.Bottom;
             if (atEdge)
             {
                 if (_atEdgeSince == DateTime.MaxValue) _atEdgeSince = DateTime.Now;
-                if ((DateTime.Now - _atEdgeSince).TotalMilliseconds >= 120) { _revealedByEdge = true; _awaySince = DateTime.MaxValue; }
+                if ((DateTime.Now - _atEdgeSince).TotalMilliseconds >= dwellMs) { _revealedByEdge = true; _awaySince = DateTime.MaxValue; }
             }
             else _atEdgeSince = DateTime.MaxValue;
         }
         else
         {
-            bool away = p.X > stripRight + (int)(24 * s) || p.Y < wa.Top || p.Y > wa.Bottom;
+            bool crossedLeft = p.X < b.Left;
+            bool away = crossedLeft || p.X > stripRight + (int)(24 * s) || p.Y < wa.Top || p.Y > wa.Bottom;
             if (away)
             {
                 if (_awaySince == DateTime.MaxValue) _awaySince = DateTime.Now;
-                if ((DateTime.Now - _awaySince).TotalMilliseconds >= 350) { _revealedByEdge = false; _atEdgeSince = DateTime.MaxValue; }
+                int hideMs = crossedLeft ? 100 : 350;
+                if ((DateTime.Now - _awaySince).TotalMilliseconds >= hideMs) { _revealedByEdge = false; _atEdgeSince = DateTime.MaxValue; }
             }
             else _awaySince = DateTime.MaxValue;
         }

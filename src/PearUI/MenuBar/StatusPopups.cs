@@ -309,9 +309,10 @@ public sealed class NotificationsPopup : BarPopup
 {
     private readonly StackPanel _root = new() { Margin = new Thickness(10, 12, 10, 10) };
     private readonly StackPanel _list = new();
+    private readonly HashSet<string> _expandedGroups = new(StringComparer.OrdinalIgnoreCase);
     private readonly Action _changed;
 
-    public NotificationsPopup() : base(370)
+    public NotificationsPopup() : base(380)
     {
         FallbackCornerRadius = 14;
         Content = _root;
@@ -340,7 +341,7 @@ public sealed class NotificationsPopup : BarPopup
         _root.Children.Add(new Border { Height = 1, Margin = new Thickness(6, 6, 6, 6), Opacity = 0.5, Background = null, BorderThickness = new Thickness(0, 1, 0, 0) });
         ((Border)_root.Children[^1]).SetResourceReference(Border.BorderBrushProperty, "Brush.Separator");
 
-        var scroll = new ScrollViewer { MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _list };
+        var scroll = new ScrollViewer { MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _list };
         _root.Children.Add(scroll);
         Fill();
     }
@@ -351,17 +352,49 @@ public sealed class NotificationsPopup : BarPopup
         var items = NotificationService.Instance.Items;
         if (items.Count == 0)
         {
+            _expandedGroups.Clear();
             var none = PopupParts.Small(SettingsStore.Current.CustomNotifications ? "No notifications." : "Turn on \"Show notifications in PearUI\" in Settings → Menu Bar to see them here.");
             none.Margin = new Thickness(6, 8, 6, 12);
             _list.Children.Add(none);
             return;
         }
-        foreach (var n in items.Take(40))
+
+        var groups = items
+            .GroupBy(n => (string.IsNullOrEmpty(n.Aumid) ? n.AppName : n.Aumid) ?? "", StringComparer.OrdinalIgnoreCase)
+            .Select(g => new
+            {
+                Key = g.Key,
+                Notes = g.OrderByDescending(n => n.Arrived).ThenByDescending(n => n.Id).ToList(),
+            })
+            .OrderByDescending(g => g.Notes[0].Arrived)
+            .ThenByDescending(g => g.Notes[0].Id)
+            .ToList();
+
+        var multiKeys = new HashSet<string>(groups.Where(g => g.Notes.Count >= 2).Select(g => g.Key), StringComparer.OrdinalIgnoreCase);
+        _expandedGroups.RemoveWhere(k => !multiKeys.Contains(k));
+
+        foreach (var g in groups)
         {
-            var item = n;
-            _list.Children.Add(NotificationCards.Build(item,
-                () => { NotificationCards.OpenApp(item); NotificationService.Instance.Dismiss(item.Id); CloseMenu(); },
-                () => NotificationService.Instance.Dismiss(item.Id)));
+            string key = g.Key;
+            var notes = g.Notes;
+            string appName = string.IsNullOrWhiteSpace(notes[0].AppName) ? key : notes[0].AppName;
+            bool expanded = _expandedGroups.Contains(key);
+
+            _list.Children.Add(NotificationCards.BuildStack(
+                key,
+                appName,
+                notes,
+                expanded,
+                onExpand: () => { _expandedGroups.Add(key); Fill(); },
+                onCollapse: () => { _expandedGroups.Remove(key); Fill(); },
+                onClearGroup: () =>
+                {
+                    _expandedGroups.Remove(key);
+                    foreach (var n in notes.ToList())
+                        NotificationService.Instance.Dismiss(n.Id);
+                },
+                onDismissOne: item => NotificationService.Instance.Dismiss(item.Id),
+                onOpen: item => { NotificationCards.OpenApp(item); NotificationService.Instance.Dismiss(item.Id); CloseMenu(); }));
         }
     }
 }

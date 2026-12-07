@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using PearUI.Core;
 using PearUI.Native;
+using PearUI.Themes;
 using Windows.Devices.Radios;
 using Windows.Networking.Connectivity;
 using Windows.Networking.NetworkOperators;
@@ -35,13 +36,14 @@ internal static class QuickTiles
         new() { Id = "record", Label = "Record", Glyph = "\uE81D", Run = () => Win32.PressKeys(Win32.VK_LWIN, 0x10, (byte)'R') },
         new() { Id = "airplane", Label = "Airplane", Glyph = "\uE709", ReadAsync = Airplane.ReadAsync, SetAsync = Airplane.SetAsync },
         new() { Id = "hotspot", Label = "Hotspot", Glyph = "\uEC3F", ReadAsync = Hotspot.ReadAsync, SetAsync = Hotspot.SetAsync },
-        new() { Id = "location", Label = "Location", Glyph = "\uE707", ReadAsync = () => Task.FromResult(Location.Read()), Run = () => Launch.Settings("privacy-location") },
+        new() { Id = "darkmode", Label = "Dark Mode", Glyph = "\uE790", ReadAsync = DarkModeTile.ReadAsync, SetAsync = DarkModeTile.SetAsync },
         // Windows keeps Night Light in an undocumented registry value that changes between versions, so this opens its settings page.
         new() { Id = "nightlight", Label = "Night", FullName = "Night Light", Glyph = "\uEC8A", Run = () => Launch.Settings("nightlight") },
+        new() { Id = "location", Label = "Location", Glyph = "\uE707", ReadAsync = () => Task.FromResult(Location.Read()), Run = () => Launch.Settings("privacy-location") },
     };
 
     /// <summary>What a new profile shows.</summary>
-    public static readonly string[] Default = { "screenshot", "record", "airplane", "hotspot" };
+    public static readonly string[] Default = { "screenshot", "record", "airplane", "hotspot", "darkmode", "nightlight" };
 
     public static QuickTile Find(string id) => All.FirstOrDefault(t => t.Id == id);
 
@@ -141,5 +143,27 @@ internal static class Location
             return new(on, on ? Loc.T("On") : Loc.T("Off"));
         }
         catch { return new(false, Loc.T("Settings")); }
+    }
+}
+
+/// <summary>System and PearUI Dark Mode toggle.</summary>
+internal static class DarkModeTile
+{
+    public static Task<TileState> ReadAsync()
+    {
+        bool dark = ThemeManager.IsDark;
+        return Task.FromResult(new TileState(dark, dark ? Loc.T("On") : Loc.T("Off")));
+    }
+
+    public static Task SetAsync(bool dark)
+    {
+        SystemStatus.SetSystemDark(dark);
+        if (SettingsStore.Current.Theme != "System")
+        {
+            SettingsStore.Current.Theme = "System";
+            SettingsStore.Save();
+        }
+        ThemeManager.Apply();
+        return Task.CompletedTask;
     }
 }

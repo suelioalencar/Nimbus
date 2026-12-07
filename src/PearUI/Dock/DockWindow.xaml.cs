@@ -34,6 +34,7 @@ public partial class DockWindow : OverlayWindow
         public double Velocity; // for the spring that drives Size
         public double X;          // the slot this item belongs in
         public double ShownX = double.NaN;   // where it is drawn: slides to the slot, or follows the pointer while dragged
+        public double ShownY = double.NaN;   // vertical drawn position when Dock is Left/Right
         public double SlideV;     // speed of that slide
         public double Top;
     }
@@ -49,13 +50,14 @@ public partial class DockWindow : OverlayWindow
 
     // Dragging an icon to rearrange: it follows the pointer while the others slide out of its way (like macOS).
     private string _dragKey;
-    private double _dragGrab, _dragPointerX;
+    private double _dragGrab, _dragPointerX, _dragPointerY;
     private DateTime _slideUntil = DateTime.MinValue;
 
     private const double Pad = 6;
-    private const double BottomMargin = 6;
+    private const double EdgeMargin = 6;
     private const double DotSpace = 5;
     private const double TipRoom = 44;
+    private const double VerticalTipRoom = 180;
     private const string TrashParsingName = "::{645FF040-5081-101B-9F08-00AA002F954E}";
 
     private static readonly string DownloadsPath =
@@ -63,16 +65,16 @@ public partial class DockWindow : OverlayWindow
 
     private readonly Forms.Screen _screen;
     private static double ConfiguredRadius => SettingsStore.Current.DockCornerRadius;
-    // Windows rounds the blur by a fixed 8 DIP and cannot clip it to another shape, so the blur only fits the default plate. Any radius
-    // the user picks gets the same look at every value: the clean tinted plate, drawn by PearUI, without the blur.
-    private static bool BlurFitsRadius => ConfiguredRadius < 0;
-    private readonly DockBackdropWindow _backdrop = Backdrop.BlurAvailable && BlurFitsRadius ? new DockBackdropWindow() : null;
+    // Windows rounds the blur by a fixed 8 DIP and cannot clip it to another shape, so the blur only fits the default plate
+    // (or Full-Edge mode where corners are square).
+    private static bool BlurFitsRadius => ConfiguredRadius < 0 || S.DockFullEdge;
+    private readonly DockBackdropWindow _backdrop = Backdrop.BlurAvailable && BlurFitsRadius ? new DockBackdropWindow(!S.DockFullEdge) : null;
     private readonly Dictionary<string, ItemView> _views = new();
     private List<Item> _items = new();
     private AppBar _appBar;
 
     private bool _mouseInside;
-    private double _mouseX;
+    private double _mouseX, _mouseY;
     private DateTime _lastInside = DateTime.MinValue;
     private bool _menuOpen;
     private Item _hovered;
@@ -92,12 +94,20 @@ public partial class DockWindow : OverlayWindow
     private readonly DispatcherTimer _slowTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     private static AppSettings S => SettingsStore.Current;
+    private string Edge => S.DockPosition ?? "Right";
+    private bool IsVertical => Edge is "Right" or "Left";
+    private bool IsRight => Edge == "Right";
+    private bool IsLeft => Edge == "Left";
+    private bool IsFullEdge => S.DockFullEdge;
+
     private static double IconSize => Math.Clamp(S.DockIconSize, 24, 128);
     private static double MagSize => S.DockMagnification ? Math.Clamp(Math.Max(S.DockMagnifiedSize, IconSize), 24, 160) : IconSize;
     private static double Gap => Math.Round(IconSize * 0.14);
-    private static double PlateHeight => IconSize + Pad * 2 + DotSpace;
-    private static double WindowHeightDip => MagSize + Pad * 2 + DotSpace + BottomMargin + TipRoom;
-    private double ConcealOffset => PlateHeight + BottomMargin + 12;
+    private static double PlateThickness => IconSize + Pad * 2 + DotSpace;
+    private double WindowHeightDip => MagSize + Pad * 2 + DotSpace + (IsFullEdge ? 0 : EdgeMargin) + TipRoom;
+    private double WindowThicknessDip => (IsFullEdge && !S.DockMagnification ? PlateThickness : MagSize + Pad * 2 + DotSpace)
+                                         + (IsFullEdge ? 0 : EdgeMargin) + VerticalTipRoom;
+    private double ConcealOffset => PlateThickness + (IsFullEdge ? 0 : EdgeMargin) + 12;
 
     public DockWindow(Forms.Screen screen)
     {
@@ -148,11 +158,20 @@ public partial class DockWindow : OverlayWindow
         Show();
     }
 
+    private int GetTopBarPx(double scale) =>
+        S.MenuBarEnabled ? (int)Math.Ceiling(MenuBar.MenuBarWindow.BarHeight * scale) : 0;
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        _appBar = new AppBar(this, Win32.ABE_BOTTOM,
-            () => new Win32.RECT(_screen.Bounds.Left, _screen.Bounds.Top, _screen.Bounds.Right, _screen.Bounds.Bottom),
-            () => (int)Math.Ceiling((PlateHeight + BottomMargin) * Win32.GetScaleForScreen(_screen)))
+        uint edge = IsRight ? Win32.ABE_RIGHT : IsLeft ? Win32.ABE_LEFT : Win32.ABE_BOTTOM;
+        _appBar = new AppBar(this, edge,
+            () =>
+            {
+                double s = Win32.GetScaleForScreen(_screen);
+                int topOffset = IsVertical ? GetTopBarPx(s) : 0;
+                return new Win32.RECT(_screen.Bounds.Left, _screen.Bounds.Top + topOffset, _screen.Bounds.Right, _screen.Bounds.Bottom);
+            },
+            () => (int)Math.Ceiling((PlateThickness + (IsFullEdge ? 0 : EdgeMargin)) * Win32.GetScaleForScreen(_screen)))
         {
             ReserveSpace = !S.DockAutoHide,
             PositionWindow = PositionFromReservedRect,
@@ -163,7 +182,9 @@ public partial class DockWindow : OverlayWindow
         if (S.DockAutoHide)
         {
             _concealed = true;
-            HideOffset.Y = ConcealOffset;
+            if (IsRight) HideOffset.X = ConcealOffset;
+            else if (IsLeft) HideOffset.X = -ConcealOffset;
+            else HideOffset.Y = ConcealOffset;
         }
 
         WindowTracker.Instance.AppsChanged += RebuildItems;
@@ -216,13 +237,31 @@ public partial class DockWindow : OverlayWindow
     private void PositionFromReservedRect(Win32.RECT rc)
     {
         _scale = Win32.GetScaleForScreen(_screen);
-        int h = (int)Math.Ceiling(WindowHeightDip * _scale);
-        int bottom = S.DockAutoHide ? _screen.Bounds.Bottom : rc.Bottom;
-        _winLeftPx = _screen.Bounds.Left;
-        _winTopPx = bottom - h;
-        PlacePx(_winLeftPx, _winTopPx, _screen.Bounds.Width, h);
-        Width = _screen.Bounds.Width / _scale;
-        Height = WindowHeightDip;
+        if (IsVertical)
+        {
+            int top = _screen.Bounds.Top + GetTopBarPx(_scale);
+            int hPx = Math.Max(1, _screen.Bounds.Bottom - top);
+            double winW = WindowThicknessDip;
+            int wPx = (int)Math.Ceiling(winW * _scale);
+            int xPx = IsRight
+                ? (S.DockAutoHide ? _screen.Bounds.Right : rc.Right) - wPx
+                : (S.DockAutoHide ? _screen.Bounds.Left : rc.Left);
+            _winLeftPx = xPx;
+            _winTopPx = top;
+            PlacePx(_winLeftPx, _winTopPx, wPx, hPx);
+            Width = winW;
+            Height = hPx / _scale;
+        }
+        else
+        {
+            int h = (int)Math.Ceiling(WindowHeightDip * _scale);
+            int bottom = S.DockAutoHide ? _screen.Bounds.Bottom : rc.Bottom;
+            _winLeftPx = _screen.Bounds.Left;
+            _winTopPx = bottom - h;
+            PlacePx(_winLeftPx, _winTopPx, _screen.Bounds.Width, h);
+            Width = _screen.Bounds.Width / _scale;
+            Height = WindowHeightDip;
+        }
         Layout(false);
     }
 
@@ -317,11 +356,14 @@ public partial class DockWindow : OverlayWindow
         Layout(false);
     }
 
+    private Item ItemAtY(double y) =>
+        _items.FirstOrDefault(i => i.Kind != Kind.Separator && y >= i.Top - Gap / 2 && y < i.Top + i.Size + Gap / 2);
+
     /// <summary>Moves a pinned app to where the pointer is while dragging it along the Dock.</summary>
-    private void ReorderPinned(string key, double x)
+    private void ReorderPinned(string key, double coord)
     {
         var cur = _items.FirstOrDefault(i => i.Key == key);
-        var target = ItemAtX(x);
+        var target = IsVertical ? ItemAtY(coord) : ItemAtX(coord);
         if (cur == null || target == null || target == cur || target.Kind != Kind.App || target.Pin == null) return;
         int from = _items.IndexOf(cur), to = _items.IndexOf(target);
         _items.RemoveAt(from);
@@ -359,21 +401,27 @@ public partial class DockWindow : OverlayWindow
             {
                 if (e.LeftButton != MouseButtonState.Pressed || downAt == null) return;
                 var pos = e.GetPosition(Surface);
+                double axisPos = IsVertical ? pos.Y : pos.X;
+                double axisDown = IsVertical ? downAt.Value.Y : downAt.Value.X;
                 if (!dragging)
                 {
-                    if (Math.Abs(pos.X - downAt.Value.X) < 8) return;
+                    if (Math.Abs(axisPos - axisDown) < 8) return;
                     var me = _items.FirstOrDefault(i => i.Key == key);
                     if (me?.Kind != Kind.App || me.Pin == null) { downAt = null; return; } // only pinned apps can be moved
                     dragging = true;
                     root.CaptureMouse();
                     img.Opacity = 0.92;
                     _dragKey = key;
-                    _dragGrab = pos.X - (me.ShownX is var sx && !double.IsNaN(sx) ? sx : me.X);
+                    double curSlot = IsVertical
+                        ? (!double.IsNaN(me.ShownY) ? me.ShownY : me.Top)
+                        : (!double.IsNaN(me.ShownX) ? me.ShownX : me.X);
+                    _dragGrab = axisPos - curSlot;
                     ClosePreview();
                 }
                 _dragPointerX = pos.X;
+                _dragPointerY = pos.Y;
                 var dragged = _items.FirstOrDefault(i => i.Key == key);
-                ReorderPinned(key, pos.X - _dragGrab + (dragged?.Size ?? IconSize) / 2);
+                ReorderPinned(key, axisPos - _dragGrab + (dragged?.Size ?? IconSize) / 2);
                 StartRendering(0.6);
             };
             root.MouseLeftButtonUp += (_, e) =>
@@ -478,20 +526,63 @@ public partial class DockWindow : OverlayWindow
     private bool Layout(bool animate)
     {
         if (_items.Count == 0) return true;
+        return IsVertical ? LayoutVertical(animate) : LayoutHorizontal(animate);
+    }
+
+    private double ComputePlateRadius(double plateThick)
+    {
+        if (IsFullEdge) return 0;
+        return ConfiguredRadius < 0
+            ? (_backdrop != null ? DockBackdropWindow.PlateRadius : Math.Min(18, plateThick * 0.3))
+            : Math.Min(ConfiguredRadius, plateThick / 2);
+    }
+
+    private static double SpringSize(Item it, double target, bool animate, double smoothTime, double frameSeconds, ref bool settled)
+    {
+        if (!animate) { it.Size = target; it.Velocity = 0; return target; }
+        double omega = 2 / smoothTime, k = omega * frameSeconds;
+        double decay = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k);
+        double change = it.Size - target;
+        double temp = (it.Velocity + omega * change) * frameSeconds;
+        it.Velocity = (it.Velocity - omega * temp) * decay;
+        double next = target + (change + temp) * decay;
+        if (Math.Abs(target - next) < 0.08 && Math.Abs(it.Velocity) < 0.6) { next = target; it.Velocity = 0; }
+        else settled = false;
+        it.Size = next;
+        return next;
+    }
+
+    private double SpringSlide(double current, double target, ref double velocity, bool slideReorder, bool animate, ref bool settled)
+    {
+        if (!slideReorder || double.IsNaN(current) || !animate) { velocity = 0; return target; }
+        const double slideTime = 0.085;
+        double omega = 2 / slideTime, k = omega * _frameSeconds;
+        double decay = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k);
+        double change = current - target;
+        double temp = (velocity + omega * change) * _frameSeconds;
+        velocity = (velocity - omega * temp) * decay;
+        double next = target + (change + temp) * decay;
+        if (Math.Abs(target - next) < 0.2 && Math.Abs(velocity) < 1) { next = target; velocity = 0; }
+        else settled = false;
+        return next;
+    }
+
+    private bool LayoutHorizontal(bool animate)
+    {
         double W = _screen.Bounds.Width / _scale;
         double H = WindowHeightDip;
         double b = IconSize, gap = Gap, mag = MagSize;
+        double edgeMargin = IsFullEdge ? 0 : EdgeMargin;
+        double plateThick = PlateThickness;
         const double sepW = 1;
 
-        // Equilibrium macOS-style magnification: solve the expanded icon centers over 3 fast passes
-        // so the icon directly under the pointer always hits 100% peak magnification even near the edges.
         double GapFor(double size) => gap + Math.Max(0, size - b) * 0.06;
 
         var targets = new double[_items.Count];
         var refCenter = new double[_items.Count];
         for (int i = 0; i < _items.Count; i++) targets[i] = _items[i].Kind == Kind.Separator ? sepW : b;
 
-        const double range = 3.1; // macOS-style wave span in base icon widths
+        const double range = 3.1;
         int passes = (_mouseInside && mag > b && _dragKey == null) ? 3 : 1;
         for (int pass = 0; pass < passes; pass++)
         {
@@ -523,45 +614,27 @@ public partial class DockWindow : OverlayWindow
         }
 
         bool settled = true;
-        double smoothTime = _mouseInside ? 0.032 : 0.055; // crisp tracking while hovering, soft settle on leave
+        double smoothTime = _mouseInside ? 0.032 : 0.055;
         for (int i = 0; i < _items.Count; i++)
         {
-            var it = _items[i];
-            if (it.Kind == Kind.Separator) continue;
-            double target = targets[i];
-            if (animate)
-            {
-                // Critically damped spring: starts and stops smoothly (no sudden first-frame jump) yet reacts fast.
-                double omega = 2 / smoothTime, k = omega * _frameSeconds;
-                double decay = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k);
-                double change = it.Size - target;
-                double temp = (it.Velocity + omega * change) * _frameSeconds;
-                it.Velocity = (it.Velocity - omega * temp) * decay;
-                double next = target + (change + temp) * decay;
-                if (Math.Abs(target - next) < 0.08 && Math.Abs(it.Velocity) < 0.6) { next = target; it.Velocity = 0; }
-                else settled = false;
-                it.Size = next;
-            }
-            else { it.Size = target; it.Velocity = 0; }
+            if (_items[i].Kind == Kind.Separator) continue;
+            SpringSize(_items[i], targets[i], animate, smoothTime, _frameSeconds, ref settled);
         }
 
         double total = Pad * 2;
         foreach (var it in _items) total += (it.Kind == Kind.Separator ? sepW + gap : it.Size + GapFor(it.Size));
         total -= _items[^1].Kind == Kind.Separator ? gap : GapFor(_items[^1].Size);
-        double x0 = (W - total) / 2; // not rounded: rounding makes the whole row step sideways while icons grow
-        double plateBottom = H - BottomMargin;
-        double plateTop = plateBottom - PlateHeight;
+        double x0 = (W - total) / 2;
+        double plateBottom = H - edgeMargin;
+        double plateTop = plateBottom - plateThick;
 
-        Canvas.SetLeft(Plate, x0);
+        double plateLeft = IsFullEdge ? 0 : x0;
+        double plateWidth = IsFullEdge ? W : total;
+        Canvas.SetLeft(Plate, plateLeft);
         Canvas.SetTop(Plate, plateTop);
-        Plate.Width = total;
-        Plate.Height = PlateHeight;
-        // With real blur the radius must match what DWM can clip (see DockBackdropWindow);
-        // the see-through fallback is drawn entirely by WPF and can be rounder.
-        double radius = ConfiguredRadius < 0
-            ? (_backdrop != null ? DockBackdropWindow.PlateRadius : Math.Min(18, PlateHeight * 0.3))
-            : Math.Min(ConfiguredRadius, PlateHeight / 2);   // never more than a capsule
-        Plate.CornerRadius = new CornerRadius(radius);
+        Plate.Width = plateWidth;
+        Plate.Height = plateThick;
+        Plate.CornerRadius = new CornerRadius(ComputePlateRadius(plateThick));
 
         double zoneTop = plateBottom - (mag + Pad * 2 + DotSpace) - 8;
         Canvas.SetLeft(HoverZone, x0 - 24);
@@ -577,7 +650,8 @@ public partial class DockWindow : OverlayWindow
             if (it.Kind == Kind.Separator)
             {
                 var line = it.View.Line;
-                line.Height = PlateHeight - 18;
+                line.Width = 1;
+                line.Height = plateThick - 18;
                 Canvas.SetLeft(line, x);
                 Canvas.SetTop(line, plateTop + 9);
                 x += sepW + gap;
@@ -591,7 +665,6 @@ public partial class DockWindow : OverlayWindow
             v.Root.Width = s;
             v.Root.Height = s;
 
-            // Lock directly to slot during magnification (zero lag/overlap like macOS); slide with spring only during drag-reorder.
             double shownX = x;
             bool isDragged = _dragKey != null && _dragKey == it.Key;
             if (isDragged)
@@ -601,19 +674,10 @@ public partial class DockWindow : OverlayWindow
                 it.SlideV = 0;
                 settled = false;
             }
-            else if (!slideReorder || double.IsNaN(it.ShownX) || !animate) { it.ShownX = shownX = x; it.SlideV = 0; }
             else
             {
-                const double slideTime = 0.085;
-                double omega = 2 / slideTime, k = omega * _frameSeconds;
-                double decay = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k);
-                double change = it.ShownX - x;
-                double temp = (it.SlideV + omega * change) * _frameSeconds;
-                it.SlideV = (it.SlideV - omega * temp) * decay;
-                double next = x + (change + temp) * decay;
-                if (Math.Abs(x - next) < 0.2 && Math.Abs(it.SlideV) < 1) { next = x; it.SlideV = 0; }
-                else settled = false;
-                it.ShownX = shownX = next;
+                shownX = SpringSlide(it.ShownX, x, ref it.SlideV, slideReorder, animate, ref settled);
+                it.ShownX = shownX;
             }
             Panel.SetZIndex(v.Root, isDragged ? 500 : (int)Math.Round(s));
             Canvas.SetLeft(v.Root, shownX);
@@ -624,12 +688,214 @@ public partial class DockWindow : OverlayWindow
             x += s + itemGap;
         }
 
-        UpdateTooltip(hovered);
-        UpdateBackdrop(x0, plateTop, total, PlateHeight);
+        UpdateTooltip(hovered, plateLeft, plateLeft + plateWidth, H);
+        UpdateBackdrop(plateLeft, plateTop, plateWidth, plateThick);
         return settled;
     }
 
-    private void UpdateTooltip(Item hovered)
+    private bool LayoutVertical(bool animate)
+    {
+        double W = Width > 0 ? Width : WindowThicknessDip;
+        double H = Height > 0 ? Height : Math.Max(1, (_screen.Bounds.Bottom - _winTopPx) / _scale);
+        double edgeMargin = IsFullEdge ? 0 : EdgeMargin;
+        double plateThick = PlateThickness;
+        double plateLeft = IsRight ? W - edgeMargin - plateThick : edgeMargin;
+        double plateRight = plateLeft + plateThick;
+        double b = IconSize, gap = Gap, mag = MagSize;
+        const double sepH = 1;
+
+        var trashItem = IsFullEdge ? _items.FirstOrDefault(i => i.Kind == Kind.Trash) : null;
+        var mainItems = trashItem != null ? _items.Where(i => i != trashItem).ToList() : _items;
+
+        double bEff = b, gapEff = gap;
+        if (IsFullEdge && mainItems.Count > 0)
+        {
+            double avail = Math.Max(40, H - b - 24 - 10);
+            int appCount = mainItems.Count(i => i.Kind != Kind.Separator);
+            int sepCount = mainItems.Count - appCount;
+            int slotGaps = Math.Max(0, mainItems.Count - 1);
+            double unmagSpan = appCount * b + sepCount * sepH + slotGaps * gap;
+            if (unmagSpan > avail && slotGaps > 0)
+            {
+                gapEff = Math.Max(2, (avail - appCount * b - sepCount * sepH) / slotGaps);
+                unmagSpan = appCount * b + sepCount * sepH + slotGaps * gapEff;
+            }
+            if (unmagSpan > avail && appCount > 0)
+                bEff = Math.Max(24, (avail - sepCount * sepH - slotGaps * gapEff) / appCount);
+        }
+
+        double magEff = S.DockMagnification ? Math.Max(bEff, mag) : bEff;
+        double GapFor(double size) => gapEff + Math.Max(0, size - bEff) * 0.06;
+
+        var targets = new double[mainItems.Count];
+        var refCenter = new double[mainItems.Count];
+        for (int i = 0; i < mainItems.Count; i++) targets[i] = mainItems[i].Kind == Kind.Separator ? sepH : bEff;
+
+        const double range = 3.1;
+        int passes = (_mouseInside && magEff > bEff && _dragKey == null) ? 3 : 1;
+        for (int pass = 0; pass < passes && mainItems.Count > 0; pass++)
+        {
+            double span = IsFullEdge ? 0 : Pad * 2;
+            for (int i = 0; i < mainItems.Count; i++)
+                span += targets[i] + (mainItems[i].Kind == Kind.Separator ? gapEff : GapFor(targets[i]));
+            span -= mainItems[^1].Kind == Kind.Separator ? gapEff : GapFor(targets[^1]);
+
+            double ry = IsFullEdge ? 10 : (H - span) / 2 + Pad;
+            for (int i = 0; i < mainItems.Count; i++)
+            {
+                double h = targets[i];
+                refCenter[i] = ry + h / 2;
+                ry += h + (mainItems[i].Kind == Kind.Separator ? gapEff : GapFor(h));
+            }
+
+            if (!(_mouseInside && magEff > bEff && _dragKey == null)) break;
+            for (int i = 0; i < mainItems.Count; i++)
+            {
+                if (mainItems[i].Kind == Kind.Separator) continue;
+                double d = Math.Abs(_mouseY - refCenter[i]) / (bEff + gapEff);
+                if (d < range)
+                {
+                    double bell = (Math.Cos(Math.PI * d / range) + 1) * 0.5;
+                    targets[i] = bEff + (magEff - bEff) * Math.Pow(bell, 1.15);
+                }
+                else targets[i] = bEff;
+            }
+        }
+
+        double trashTarget = bEff;
+        if (trashItem != null && _mouseInside && magEff > bEff && _dragKey == null)
+        {
+            double trashCenter = H - bEff / 2 - 12;
+            double d = Math.Abs(_mouseY - trashCenter) / (bEff + gapEff);
+            if (d < range)
+            {
+                double bell = (Math.Cos(Math.PI * d / range) + 1) * 0.5;
+                trashTarget = bEff + (magEff - bEff) * Math.Pow(bell, 1.15);
+            }
+        }
+
+        bool settled = true;
+        double smoothTime = _mouseInside ? 0.032 : 0.055;
+        for (int i = 0; i < mainItems.Count; i++)
+        {
+            if (mainItems[i].Kind == Kind.Separator) continue;
+            SpringSize(mainItems[i], targets[i], animate, smoothTime, _frameSeconds, ref settled);
+        }
+        if (trashItem != null)
+            SpringSize(trashItem, trashTarget, animate, smoothTime, _frameSeconds, ref settled);
+
+        double total = mainItems.Count == 0 ? 0 : (IsFullEdge ? 0 : Pad * 2);
+        foreach (var it in mainItems) total += (it.Kind == Kind.Separator ? sepH + gapEff : it.Size + GapFor(it.Size));
+        if (mainItems.Count > 0) total -= mainItems[^1].Kind == Kind.Separator ? gapEff : GapFor(mainItems[^1].Size);
+
+        double plateTop = IsFullEdge ? 0 : Math.Max(0, (H - total) / 2);
+        double plateHeight = IsFullEdge ? H : Math.Min(H, total);
+        double y0 = IsFullEdge
+            ? (trashItem != null ? Math.Min(10, Math.Max(4, H - trashItem.Size - 20 - total)) : 10)
+            : plateTop + Pad;
+
+        Canvas.SetLeft(Plate, plateLeft);
+        Canvas.SetTop(Plate, plateTop);
+        Plate.Width = plateThick;
+        Plate.Height = plateHeight;
+        Plate.CornerRadius = new CornerRadius(ComputePlateRadius(plateThick));
+
+        double zoneTop = IsFullEdge ? 0 : Math.Max(0, plateTop - 24);
+        double zoneHeight = IsFullEdge ? H : Math.Min(H - zoneTop, plateHeight + 48);
+        if (IsRight)
+        {
+            double zoneLeft = Math.Max(0, plateRight - (magEff + Pad * 2 + DotSpace) - 8);
+            Canvas.SetLeft(HoverZone, zoneLeft);
+            Canvas.SetTop(HoverZone, zoneTop);
+            HoverZone.Width = Math.Max(1, W - zoneLeft);
+            HoverZone.Height = zoneHeight;
+        }
+        else
+        {
+            double zoneRight = Math.Min(W, plateLeft + (magEff + Pad * 2 + DotSpace) + 8);
+            Canvas.SetLeft(HoverZone, 0);
+            Canvas.SetTop(HoverZone, zoneTop);
+            HoverZone.Width = Math.Max(1, zoneRight);
+            HoverZone.Height = zoneHeight;
+        }
+
+        bool slideReorder = _dragKey != null || DateTime.Now < _slideUntil;
+        double y = y0;
+        Item hovered = null;
+        foreach (var it in mainItems)
+        {
+            if (it.Kind == Kind.Separator)
+            {
+                var line = it.View.Line;
+                line.Width = plateThick - 18;
+                line.Height = 1;
+                Canvas.SetLeft(line, plateLeft + 9);
+                Canvas.SetTop(line, y);
+                y += sepH + gapEff;
+                continue;
+            }
+            double s = it.Size;
+            double itemGap = GapFor(s);
+            double iconX = IsRight ? (plateRight - Pad - DotSpace - s) : (plateLeft + Pad + DotSpace);
+            it.X = iconX;
+            it.Top = y;
+            var v = it.View;
+            v.Root.Width = s;
+            v.Root.Height = s;
+
+            double shownY = y;
+            bool isDragged = _dragKey != null && _dragKey == it.Key;
+            if (isDragged)
+            {
+                double minY = IsFullEdge ? 10 : plateTop + Pad;
+                double maxY = IsFullEdge
+                    ? Math.Max(minY, H - (trashItem?.Size ?? bEff) - 24 - s)
+                    : Math.Max(minY, plateTop + plateHeight - Pad - s);
+                shownY = Math.Clamp(_dragPointerY - _dragGrab, minY, maxY);
+                it.ShownY = shownY;
+                it.SlideV = 0;
+                settled = false;
+            }
+            else
+            {
+                shownY = SpringSlide(it.ShownY, y, ref it.SlideV, slideReorder, animate, ref settled);
+                it.ShownY = shownY;
+            }
+            Panel.SetZIndex(v.Root, isDragged ? 500 : (int)Math.Round(s));
+            Canvas.SetLeft(v.Root, isDragged ? (IsRight ? iconX - 8 : iconX + 8) : iconX);
+            Canvas.SetTop(v.Root, shownY);
+            Canvas.SetLeft(v.Dot, IsRight ? iconX + s + 2 : iconX - 5);
+            Canvas.SetTop(v.Dot, shownY + s / 2 - 1.5);
+            if (_dragKey == null && _mouseInside && _mouseY >= y - itemGap / 2 && _mouseY < y + s + itemGap / 2) hovered = it;
+            y += s + itemGap;
+        }
+
+        if (trashItem != null)
+        {
+            double s = trashItem.Size;
+            double iconX = IsRight ? (plateRight - Pad - DotSpace - s) : (plateLeft + Pad + DotSpace);
+            double trashY = Math.Max(10, H - s - 12);
+            trashItem.X = iconX;
+            trashItem.Top = trashY;
+            trashItem.ShownY = trashY;
+            var v = trashItem.View;
+            v.Root.Width = s;
+            v.Root.Height = s;
+            Panel.SetZIndex(v.Root, (int)Math.Round(s));
+            Canvas.SetLeft(v.Root, iconX);
+            Canvas.SetTop(v.Root, trashY);
+            Canvas.SetLeft(v.Dot, IsRight ? iconX + s + 2 : iconX - 5);
+            Canvas.SetTop(v.Dot, trashY + s / 2 - 1.5);
+            if (_dragKey == null && _mouseInside && _mouseY >= trashY - gapEff / 2 && _mouseY < trashY + s + gapEff / 2)
+                hovered = trashItem;
+        }
+
+        UpdateTooltip(hovered, plateLeft, plateRight, H);
+        UpdateBackdrop(plateLeft, plateTop, plateThick, plateHeight);
+        return settled;
+    }
+
+    private void UpdateTooltip(Item hovered, double plateLeft, double plateRight, double windowHeight)
     {
         if (!ReferenceEquals(hovered, _hovered)) { _hovered = hovered; _hoverSince = DateTime.Now; }
         if (hovered == null || _menuOpen || (_preview != null && _previewFor?.Key == hovered.Key))
@@ -642,22 +908,39 @@ public partial class DockWindow : OverlayWindow
         NameTip.Visibility = Visibility.Visible;
         NameTip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var sz = NameTip.DesiredSize;
-        Canvas.SetLeft(NameTip, Math.Round(hovered.X + hovered.Size / 2 - sz.Width / 2));
-        Canvas.SetTop(NameTip, Math.Round(hovered.Top - sz.Height - 8));
+        if (IsRight)
+        {
+            double anchorLeft = Math.Min(plateLeft, hovered.X);
+            Canvas.SetLeft(NameTip, Math.Round(anchorLeft - sz.Width - 10));
+            Canvas.SetTop(NameTip, Math.Round(Math.Clamp(hovered.Top + hovered.Size / 2 - sz.Height / 2, 4, Math.Max(4, windowHeight - sz.Height - 4))));
+        }
+        else if (IsLeft)
+        {
+            double anchorRight = Math.Max(plateRight, hovered.X + hovered.Size);
+            Canvas.SetLeft(NameTip, Math.Round(anchorRight + 10));
+            Canvas.SetTop(NameTip, Math.Round(Math.Clamp(hovered.Top + hovered.Size / 2 - sz.Height / 2, 4, Math.Max(4, windowHeight - sz.Height - 4))));
+        }
+        else
+        {
+            Canvas.SetLeft(NameTip, Math.Round(hovered.X + hovered.Size / 2 - sz.Width / 2));
+            Canvas.SetTop(NameTip, Math.Round(hovered.Top - sz.Height - 8));
+        }
     }
 
     private void UpdateBackdrop(double x, double y, double w, double h)
     {
         if (_backdrop == null || _backdrop.Handle == IntPtr.Zero) return;
         bool show = !_fullScreenHidden && IsVisible;
-        double offset = HideOffset.Y;
-        double inset = DockBackdropWindow.Inset;
-        int px = _winLeftPx + (int)Math.Round((x + inset) * _scale);
-        int py = _winTopPx + (int)Math.Round((y + inset + offset) * _scale);
-        int pw = (int)Math.Round((w - inset * 2) * _scale);
-        int ph = (int)Math.Round((h - inset * 2) * _scale);
+        double offsetX = HideOffset.X;
+        double offsetY = HideOffset.Y;
+        double inset = IsFullEdge ? 0 : DockBackdropWindow.Inset;
+        int px = _winLeftPx + (int)Math.Round((x + inset + offsetX) * _scale);
+        int py = _winTopPx + (int)Math.Round((y + inset + offsetY) * _scale);
+        int pw = Math.Max(1, (int)Math.Round((w - inset * 2) * _scale));
+        int ph = Math.Max(1, (int)Math.Round((h - inset * 2) * _scale));
         // Hide the blur when the dock is (almost) fully slid away.
-        if (offset >= ConcealOffset - 1) show = false;
+        double activeOffset = IsVertical ? Math.Abs(offsetX) : Math.Abs(offsetY);
+        if (activeOffset >= ConcealOffset - 1) show = false;
 
         if (!show)
         {
@@ -673,7 +956,9 @@ public partial class DockWindow : OverlayWindow
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
         if (_concealed) return;
-        _mouseX = e.GetPosition(Surface).X;
+        var pos = e.GetPosition(Surface);
+        _mouseX = pos.X;
+        _mouseY = pos.Y;
         _lastInside = DateTime.Now;
         if (!_mouseInside)
         {
@@ -705,10 +990,9 @@ public partial class DockWindow : OverlayWindow
         {
             _previewLeftAt = DateTime.Now;
             if (_preview != null && _previewFor?.Key == h.Key) return;
-            double delay = _preview != null ? 120 : 450;
-            if ((DateTime.Now - _hoverSince).TotalMilliseconds >= delay) ShowPreview(h);
+            if (_preview != null || (DateTime.Now - _hoverSince).TotalMilliseconds >= 250) ShowPreview(h);
         }
-        else if (_preview != null && (DateTime.Now - _previewLeftAt).TotalMilliseconds > 300) ClosePreview();
+        else if (_preview != null && (DateTime.Now - _previewLeftAt).TotalMilliseconds > 350) ClosePreview();
     }
 
     private void ShowPreview(Item it)
@@ -720,9 +1004,29 @@ public partial class DockWindow : OverlayWindow
             p.Closed += (_, _) => { if (ReferenceEquals(_preview, p)) { _preview = null; _previewFor = null; _lastInside = DateTime.Now; } };
             _preview = p;
             _previewFor = it;
-            int cx = _winLeftPx + (int)Math.Round((it.X + it.Size / 2) * _scale);
-            int bottom = _winTopPx + (int)Math.Round((it.Top - Pad - 10 + HideOffset.Y) * _scale);
-            p.ShowAbove(cx, bottom, _screen);
+
+            double plateLeftDip = Canvas.GetLeft(Plate);
+            double plateRightDip = plateLeftDip + Plate.Width;
+            double plateTopDip = Canvas.GetTop(Plate);
+
+            if (IsRight)
+            {
+                int rightPx = _winLeftPx + (int)Math.Round((Math.Min(plateLeftDip, it.X) + HideOffset.X) * _scale) - 6;
+                int cyPx = _winTopPx + (int)Math.Round((it.Top + it.Size / 2) * _scale);
+                p.ShowLeftOf(rightPx, cyPx, _screen);
+            }
+            else if (IsLeft)
+            {
+                int leftPx = _winLeftPx + (int)Math.Round((Math.Max(plateRightDip, it.X + it.Size) + HideOffset.X) * _scale) + 6;
+                int cyPx = _winTopPx + (int)Math.Round((it.Top + it.Size / 2) * _scale);
+                p.ShowRightOf(leftPx, cyPx, _screen);
+            }
+            else
+            {
+                int cxPx = _winLeftPx + (int)Math.Round((it.X + it.Size / 2) * _scale);
+                int bottomPx = _winTopPx + (int)Math.Round((Math.Min(plateTopDip, it.Top) + HideOffset.Y) * _scale) - 6;
+                p.ShowAbove(cxPx, bottomPx, _screen);
+            }
         }
         catch { ClosePreview(); }
     }
@@ -741,13 +1045,35 @@ public partial class DockWindow : OverlayWindow
         PreviewTick();
         if (!S.DockAutoHide || _fullScreenHidden) return;
         Win32.GetCursorPos(out var p);
-        bool onScreen = p.X >= _screen.Bounds.Left && p.X < _screen.Bounds.Right;
-        // 8 DIP, not 2 px: a window's resize border (4-8 px) covers the last pixels of the screen, so the pointer rarely lands on them.
-        bool atEdge = onScreen && p.Y >= _screen.Bounds.Bottom - Math.Max(2, (int)Math.Round(RevealBandDip * _scale));
-        int plateTopPx = _winTopPx + (int)((WindowHeightDip - BottomMargin - PlateHeight - 20) * _scale);
+        int band = Math.Max(2, (int)Math.Round(RevealBandDip * _scale));
+        int innerMarginPx = (int)Math.Ceiling((PlateThickness + (IsFullEdge ? 0 : EdgeMargin) + 20) * _scale);
+
+        bool onScreen, atEdge, pastDock;
+        int dockInnerPx;
+        if (IsRight)
+        {
+            onScreen = p.Y >= _winTopPx && p.Y < _screen.Bounds.Bottom && p.X >= _screen.Bounds.Left && p.X <= _screen.Bounds.Right;
+            atEdge = onScreen && p.X >= _screen.Bounds.Right - band;
+            dockInnerPx = _screen.Bounds.Right - innerMarginPx;
+            pastDock = p.X < dockInnerPx || !onScreen;
+        }
+        else if (IsLeft)
+        {
+            onScreen = p.Y >= _winTopPx && p.Y < _screen.Bounds.Bottom && p.X >= _screen.Bounds.Left && p.X < _screen.Bounds.Right;
+            atEdge = onScreen && p.X < _screen.Bounds.Left + band;
+            dockInnerPx = _screen.Bounds.Left + innerMarginPx;
+            pastDock = p.X > dockInnerPx || !onScreen;
+        }
+        else
+        {
+            onScreen = p.X >= _screen.Bounds.Left && p.X < _screen.Bounds.Right;
+            atEdge = onScreen && p.Y >= _screen.Bounds.Bottom - band;
+            dockInnerPx = _winTopPx + (int)((WindowHeightDip - (IsFullEdge ? 0 : EdgeMargin) - PlateThickness - 20) * _scale);
+            pastDock = p.Y < dockInnerPx || !onScreen;
+        }
 
         // Nothing to make room for (empty desktop, everything minimized): keep the Dock showing.
-        if (!AnyWindowUnderDock(plateTopPx))
+        if (!AnyWindowUnderDock(dockInnerPx))
         {
             if (_concealed) SetConcealed(false);
             return;
@@ -755,13 +1081,34 @@ public partial class DockWindow : OverlayWindow
 
         if (_concealed && atEdge) { KeepOnTop(); SetConcealed(false); }
         else if (!_concealed && !_mouseInside && !_menuOpen && _preview == null &&
-                 (DateTime.Now - _lastInside).TotalMilliseconds > 700 && (p.Y < plateTopPx || !onScreen))
+                 (DateTime.Now - _lastInside).TotalMilliseconds > 700 && pastDock)
             SetConcealed(true);
     }
 
     /// <summary>Does any visible app window on this display reach into the Dock's area?</summary>
-    private bool AnyWindowUnderDock(int dockTopPx)
+    private bool AnyWindowUnderDock(int dockInnerPx)
     {
+        if (IsVertical)
+        {
+            int top = _winTopPx + (int)(Canvas.GetTop(Plate) * _scale);
+            int bottom = top + (int)(Plate.Height * _scale);
+            foreach (var app in WindowTracker.Instance.Apps)
+                foreach (var w in app.Windows)
+                {
+                    if (Win32.IsIconic(w.Hwnd) || !Win32.IsWindowVisible(w.Hwnd) || Win32.IsCloaked(w.Hwnd)) continue;
+                    var f = Win32.GetFrameBounds(w.Hwnd);
+                    if (IsRight)
+                    {
+                        if (f.Right > dockInnerPx && f.Left < _screen.Bounds.Right && f.Bottom > top && f.Top < bottom) return true;
+                    }
+                    else
+                    {
+                        if (f.Left < dockInnerPx && f.Right > _screen.Bounds.Left && f.Bottom > top && f.Top < bottom) return true;
+                    }
+                }
+            return false;
+        }
+
         int left = _winLeftPx + (int)(Canvas.GetLeft(Plate) * _scale);
         int right = left + (int)(Plate.Width * _scale);
         foreach (var app in WindowTracker.Instance.Apps)
@@ -769,7 +1116,7 @@ public partial class DockWindow : OverlayWindow
             {
                 if (Win32.IsIconic(w.Hwnd) || !Win32.IsWindowVisible(w.Hwnd) || Win32.IsCloaked(w.Hwnd)) continue;
                 var f = Win32.GetFrameBounds(w.Hwnd);
-                if (f.Bottom > dockTopPx && f.Top < _screen.Bounds.Bottom && f.Right > left && f.Left < right) return true;
+                if (f.Bottom > dockInnerPx && f.Top < _screen.Bounds.Bottom && f.Right > left && f.Left < right) return true;
             }
         return false;
     }
@@ -779,11 +1126,13 @@ public partial class DockWindow : OverlayWindow
         if (_concealed == concealed) return;
         _concealed = concealed;
         if (!concealed) _lastInside = DateTime.Now;
-        var anim = new DoubleAnimation(concealed ? ConcealOffset : 0, TimeSpan.FromMilliseconds(concealed ? 260 : 200))
+        double target = concealed ? (IsLeft ? -ConcealOffset : ConcealOffset) : 0;
+        var prop = IsVertical ? TranslateTransform.XProperty : TranslateTransform.YProperty;
+        var anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(concealed ? 260 : 200))
         {
             EasingFunction = new CubicEase { EasingMode = concealed ? EasingMode.EaseIn : EasingMode.EaseOut },
         };
-        HideOffset.BeginAnimation(TranslateTransform.YProperty, anim);
+        HideOffset.BeginAnimation(prop, anim);
         StartRendering(0.35);
     }
 
@@ -866,16 +1215,22 @@ public partial class DockWindow : OverlayWindow
         var run = it.Running;
         if (run != null && run.Windows.Count > 0)
         {
-            var fg = WindowTracker.Instance.ForegroundApp;
-            bool isActive = fg != null && fg.Key == run.Key && !Win32.IsIconic(run.Windows[0].Hwnd);
-            if (!isActive && run.Windows.Count > 1) ShowPreview(it);
-            else if (!isActive)
+            IntPtr realFg = Win32.GetForegroundWindow();
+            bool isReallyActive = run.Windows.Count == 1 && run.Windows[0].Hwnd == realFg && !Win32.IsIconic(realFg);
+            if (isReallyActive)
             {
-                // Bring every window of the app forward (like macOS), most recent on top; minimised ones open out of the icon.
-                PearUI.WindowControls.WindowAnimator.ShowApp(run);
+                WindowTracker.Minimize(run.Windows[0].Hwnd);
             }
-            else if (run.Windows.Count > 1) ShowPreview(it); // pick a window
-            else PearUI.WindowControls.WindowAnimator.Minimize(run.Windows[0].Hwnd);
+            else if (run.Windows.Count > 1)
+            {
+                ShowPreview(it);
+            }
+            else
+            {
+                var hwnd = run.Windows[0].Hwnd;
+                if (Win32.IsIconic(hwnd)) Win32.ShowWindow(hwnd, Win32.SW_RESTORE);
+                Win32.ActivateWindow(hwnd);
+            }
             return;
         }
         LaunchNew(it);
@@ -894,19 +1249,23 @@ public partial class DockWindow : OverlayWindow
 
     private void Bounce(Item it)
     {
-        double h = IconSize * 0.5;
+        double dir = IsLeft ? 1 : -1;
+        double h = IconSize * 0.5 * dir;
         var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(720), RepeatBehavior = new RepeatBehavior(2) };
         a.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-        a.KeyFrames.Add(new EasingDoubleKeyFrame(-h, KeyTime.FromPercent(0.45), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+        a.KeyFrames.Add(new EasingDoubleKeyFrame(h, KeyTime.FromPercent(0.45), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(0.9), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(1)));
-        it.View.Bounce.BeginAnimation(TranslateTransform.YProperty, a);
+        it.View.Bounce.BeginAnimation(IsVertical ? TranslateTransform.XProperty : TranslateTransform.YProperty, a);
     }
 
     private void ShowItemMenu(Item it, FrameworkElement anchor, bool windowsOnly = false)
     {
         ClosePreview();
-        var m = new ContextMenu { PlacementTarget = anchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        var placement = IsRight ? System.Windows.Controls.Primitives.PlacementMode.Left
+            : IsLeft ? System.Windows.Controls.Primitives.PlacementMode.Right
+            : System.Windows.Controls.Primitives.PlacementMode.Top;
+        var m = new ContextMenu { PlacementTarget = anchor, Placement = placement };
 
         MenuItem Add(string header, Action action, bool enabled = true)
         {
@@ -1070,8 +1429,11 @@ public partial class DockWindow : OverlayWindow
 /// </summary>
 internal sealed class DockBackdropWindow : OverlayWindow
 {
-    public DockBackdropWindow() : base(SurfaceKind.Bar, noActivate: true, useChrome: false)
+    private readonly bool _round;
+
+    public DockBackdropWindow(bool round = true) : base(SurfaceKind.Bar, noActivate: true, useChrome: false)
     {
+        _round = round;
         WrapContent = false;
         Width = 10;
         Height = 10;
@@ -1089,7 +1451,7 @@ internal sealed class DockBackdropWindow : OverlayWindow
     protected override void ApplyGlass()
     {
         base.ApplyGlass();
-        Backdrop.SetCorners(Handle, round: true, border: null);
+        Backdrop.SetCorners(Handle, round: _round, border: null);
     }
 
     public const double PlateRadius = 14;

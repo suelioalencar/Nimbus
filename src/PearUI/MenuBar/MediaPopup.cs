@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using PearUI.Core;
@@ -16,9 +17,9 @@ using PearUI.Themes;
 namespace PearUI.MenuBar;
 
 /// <summary>
-/// OpenPixel Hub popup: 7-tab command center featuring Media Player + Synced Lyrics,
-/// Per-App Audio Mixer, Inline Terminal, Local AI + Token Monitor, GitHub Contributions,
-/// Focus Timer + System Stats + Reminders, and Desktop Tools.
+/// OpenPixel Hub popup: sleek notch-inspired 7-tab command center featuring
+/// Music + Synced Lyrics, Per-App Audio Mixer, Inline Terminal, Local AI + Token Monitor,
+/// GitHub Contributions, Focus Timer + System Stats + Reminders, and Desktop Tools.
 /// </summary>
 public sealed class MediaPopup : BarPopup
 {
@@ -51,9 +52,32 @@ public sealed class MediaPopup : BarPopup
     private static readonly StringBuilder SharedTerminalOutput = new();
     private static readonly List<string> SharedTerminalHistory = new();
 
+    // OpenPixel Notch Palette
+    private static readonly Brush ShellBg = FrozenBrush(0xF2, 0x0A, 0x0A, 0x0D);
+    private static readonly Brush ShellBorder = FrozenBrush(0x26, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush CardBg = FrozenBrush(0xFF, 0x16, 0x16, 0x18);
+    private static readonly Brush CardHoverBg = FrozenBrush(0xFF, 0x1E, 0x1E, 0x22);
+    private static readonly Brush SurfaceBg = FrozenBrush(0xFF, 0x15, 0x15, 0x17);
+    private static readonly Brush CardBorder = FrozenBrush(0x1E, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush InputBorder = FrozenBrush(0x22, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush PillBg = FrozenBrush(0x18, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush PillHoverBg = FrozenBrush(0x2A, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush CircleBtnBg = FrozenBrush(0x1C, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush CircleBtnHoverBg = FrozenBrush(0x2E, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush DarkPillFg = FrozenBrush(0xFF, 0x11, 0x11, 0x13);
+    private static readonly Brush AccentBlue = FrozenBrush(0xFF, 0x0A, 0x84, 0xFF);
+    private static readonly Brush BrightBlue = FrozenBrush(0xFF, 0x56, 0xA8, 0xFF);
+    private static readonly Brush GreenDotBrush = FrozenBrush(0xFF, 0x22, 0xC5, 0x5E);
+    private static readonly Brush TextPrimary = Brushes.White;
+    private static readonly Brush TextSecondary = FrozenBrush(0xB8, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush TextMuted = FrozenBrush(0x78, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush TextSubtle = FrozenBrush(0x66, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush TextTime = FrozenBrush(0xA8, 0xFF, 0xFF, 0xFF);
+    private static readonly Brush TrackLineBrush = FrozenBrush(0x33, 0xFF, 0xFF, 0xFF);
+    private static readonly FontFamily MonoFont = new("Cascadia Mono, Consolas, Segoe UI");
+
     private readonly DispatcherTimer _tickTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    private readonly Dictionary<HubTab, Border> _tabButtons = new();
-    private readonly Dictionary<HubTab, (TextBlock Icon, TextBlock Label)> _tabTexts = new();
+    private readonly Dictionary<HubTab, (Border Hit, TextBlock Icon, Ellipse Dot)> _tabItems = new();
     private readonly Dictionary<HubTab, UIElement> _tabViews = new();
     private readonly Grid _tabHost = new();
     private HubTab _activeTab = HubTab.Music;
@@ -64,39 +88,37 @@ public sealed class MediaPopup : BarPopup
     private CancellationTokenSource _aiCts;
     private CancellationTokenSource _githubCts;
 
+    // ---- Shell & Full-bleed Album Backdrop ----
+    private readonly Border _shellBorder;
+    private Grid _backdropLayer;
+    private Image _backdropArtImage;
+    private Border _backdropColorGrad;
+
     // ---- Tab 1: Music ----
-    private Border _musicCard;
-    private Border _musicBackdropGrad;
-    private Border _musicBackdropScrim;
     private Image _artImage;
     private TextBlock _artPlaceholder;
     private Border _sourceAppBadge;
     private Image _sourceAppIcon;
     private TextBlock _titleText;
     private TextBlock _artistText;
-    private TextBlock _albumSourceText;
+    private Border _prevBtn;
+    private Border _playBtn;
+    private Border _nextBtn;
+    private TextBlock _playGlyph;
     private Grid _progressHost;
     private Canvas _progressCanvas;
     private TextBlock _elapsedText;
     private TextBlock _remainingText;
-    private Border _progressStyleBtn;
-    private TextBlock _progressStyleLabel;
-    private Button _prevBtn;
-    private Button _playBtn;
-    private Button _nextBtn;
-    private TextBlock _playGlyph;
     private Border _masterMuteBtn;
     private TextBlock _masterMuteGlyph;
-    private Slider _musicVolSlider;
+    private ThinTrackSlider _musicVolSlider;
     private bool _updatingMusicVol;
     private Border _loopPill;
-    private TextBlock _loopIcon;
     private TextBlock _loopLabel;
+    private Border _styleCycleBtn;
     private Border _paletteToggle;
-    private TextBlock _paletteIcon;
     private Border _lyricsToggle;
-    private TextBlock _lyricsIcon;
-    private Border _lyricsBox;
+    private Border _lyricsHost;
     private ScrollViewer _lyricsScroll;
     private StackPanel _lyricsStack;
     private readonly List<(Border Row, TextBlock Text, double TimestampSec)> _lyricRows = new();
@@ -119,12 +141,12 @@ public sealed class MediaPopup : BarPopup
     private bool _pollingMedia;
 
     // ---- Tab 2: Mixer ----
-    private Slider _mixerMasterSlider;
+    private ThinTrackSlider _mixerMasterSlider;
     private Border _mixerMuteBtn;
     private TextBlock _mixerMuteGlyph;
     private TextBlock _mixerVolPct;
     private StackPanel _brightnessPanel;
-    private Slider _brightnessSlider;
+    private ThinTrackSlider _brightnessSlider;
     private TextBlock _brightnessPct;
     private Border _darkModeChip;
     private Border _dndChip;
@@ -136,9 +158,11 @@ public sealed class MediaPopup : BarPopup
 
     // ---- Tab 3: Terminal ----
     private TextBlock _termCwdText;
+    private Border _termCwdPill;
     private TextBox _termOutputBox;
     private TextBox _termInputBox;
-    private Button _termRunBtn;
+    private Border _termRunBtn;
+    private TextBlock _termRunLabel;
     private int _termHistoryIndex = -1;
     private bool _termBusy;
 
@@ -148,7 +172,8 @@ public sealed class MediaPopup : BarPopup
     private TextBlock _aiWeekTokens;
     private TextBlock _aiModelsText;
     private TextBox _aiPromptBox;
-    private Button _aiAskBtn;
+    private Border _aiAskBtn;
+    private TextBlock _aiAskLabel;
     private TextBox _aiResponseBox;
     private string _preferredAiTool;
     private bool _aiLoaded;
@@ -156,11 +181,19 @@ public sealed class MediaPopup : BarPopup
 
     // ---- Tab 5: GitHub ----
     private readonly GitHubContribService _githubService = new();
+    private TextBlock _ghUserYearText;
+    private Border _ghUserEditRow;
     private TextBox _ghUserBox;
     private TextBlock _ghYearText;
     private Border _ghNextYearBtn;
-    private TextBlock _ghSummaryText;
+    private TextBlock _ghStatTotal;
+    private TextBlock _ghStatTotalLabel;
+    private TextBlock _ghStatToday;
+    private TextBlock _ghStatStreak;
+    private TextBlock _ghStatLongest;
+    private TextBlock _ghStatusText;
     private Canvas _ghGraphCanvas;
+    private string _ghUsername = "";
     private int _ghYear = DateTime.Now.Year;
     private bool _ghLoaded;
 
@@ -177,14 +210,18 @@ public sealed class MediaPopup : BarPopup
     private StackPanel _remindersList;
 
     // ---- Tab 7: Tools ----
-    private CheckBox _easySnapSwitch;
-    private ComboBox _easySnapCombo;
-    private bool _updatingTools;
+    private Border _easySnapTrack;
+    private Border _easySnapThumb;
+    private readonly Dictionary<string, (Border Pill, TextBlock Label)> _easySnapPresetPills = new();
 
-    public MediaPopup() : base(480)
+    public MediaPopup() : base(500)
     {
-        FallbackCornerRadius = 16;
+        FallbackCornerRadius = 22;
+        WrapContent = false;
 
+        _ghUsername = GitHubContribService.DetectDefaultUsername();
+
+        BuildBackdropLayer();
         var tabBar = BuildTabBar();
 
         _tabViews[HubTab.Music] = BuildMusicTab();
@@ -201,16 +238,39 @@ public sealed class MediaPopup : BarPopup
             _tabHost.Children.Add(view);
         }
 
-        var root = new StackPanel { Margin = new Thickness(14, 12, 14, 14) };
-        root.Children.Add(tabBar);
-        root.Children.Add(_tabHost);
-        Content = root;
+        var foregroundStack = new StackPanel();
+        foregroundStack.Children.Add(tabBar);
+        foregroundStack.Children.Add(_tabHost);
+
+        var shellGrid = new Grid();
+        shellGrid.Children.Add(_backdropLayer);
+        shellGrid.Children.Add(foregroundStack);
+
+        _shellBorder = new Border
+        {
+            CornerRadius = new CornerRadius(22),
+            ClipToBounds = true,
+            BorderThickness = new Thickness(1),
+            BorderBrush = ShellBorder,
+            Background = ShellBg,
+            Child = shellGrid,
+        };
+
+        Content = _shellBorder;
 
         UpdateTabStyles();
 
         _tickTimer.Tick += OnTick;
         Closed += OnPopupClosed;
         ApplyMediaState(new RichMediaState { HasSession = false });
+    }
+
+    protected override Color GlassTint => Color.FromArgb(0x20, 0x0A, 0x0A, 0x0D);
+
+    protected override void ApplyGlass()
+    {
+        base.ApplyGlass();
+        Backdrop.SetCorners(Handle, round: true, border: null);
     }
 
     protected override async void OnShown()
@@ -241,80 +301,145 @@ public sealed class MediaPopup : BarPopup
     });
 
     // =========================================================================
-    // Top Tab Bar
+    // Full-Bleed Dynamic Album Backdrop (behind Tab Bar + Music Tab)
     // =========================================================================
 
-    private Border BuildTabBar()
+    private void BuildBackdropLayer()
     {
-        var strip = new UniformGrid { Rows = 1, Columns = TabDefs.Length };
+        _backdropArtImage = new Image
+        {
+            Stretch = Stretch.UniformToFill,
+            Opacity = 0.55,
+            Margin = new Thickness(-28),
+            IsHitTestVisible = false,
+            Effect = new BlurEffect { Radius = 36, KernelType = KernelType.Gaussian },
+        };
+        RenderOptions.SetBitmapScalingMode(_backdropArtImage, BitmapScalingMode.LowQuality);
+
+        var ribs = new UniformGrid { Rows = 1, Columns = 6, IsHitTestVisible = false };
+        for (int i = 0; i < 6; i++)
+        {
+            ribs.Children.Add(new Border
+            {
+                Background = i % 2 == 0
+                    ? FrozenBrush(0x0D, 0xFF, 0xFF, 0xFF)
+                    : FrozenBrush(0x0A, 0x00, 0x00, 0x00),
+            });
+        }
+
+        _backdropColorGrad = new Border { IsHitTestVisible = false };
+
+        var vignette = new Border
+        {
+            IsHitTestVisible = false,
+            Background = new LinearGradientBrush(
+                Color.FromArgb(0x44, 0x00, 0x00, 0x00),
+                Color.FromArgb(0xA8, 0x06, 0x06, 0x08),
+                90),
+        };
+
+        _backdropLayer = new Grid { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        _backdropLayer.Children.Add(_backdropArtImage);
+        _backdropLayer.Children.Add(ribs);
+        _backdropLayer.Children.Add(_backdropColorGrad);
+        _backdropLayer.Children.Add(vignette);
+    }
+
+    private void UpdateBackdropLayer()
+    {
+        bool show = _activeTab == HubTab.Music &&
+                    SettingsStore.Current.OpenPixelAlbumBackdrop &&
+                    _mediaState.HasSession;
+
+        if (show)
+        {
+            _backdropArtImage.Source = _mediaState.AlbumArt;
+            var dom = _mediaState.DominantColor;
+            var sec = _mediaState.SecondaryColor;
+            _backdropColorGrad.Background = new LinearGradientBrush(
+                Color.FromArgb(0x80, dom.R, dom.G, dom.B),
+                Color.FromArgb(0xC7, sec.R, sec.G, sec.B),
+                35);
+            _backdropLayer.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _backdropArtImage.Source = null;
+            _backdropLayer.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    // =========================================================================
+    // Top Tab Bar (Pure 14px Segoe Fluent Icons + 3.5px Active Dot)
+    // =========================================================================
+
+    private StackPanel BuildTabBar()
+    {
+        var strip = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 10, 0, 6),
+        };
+
         foreach (var (tab, title, glyph) in TabDefs)
         {
             var icon = new TextBlock
             {
                 Text = glyph,
-                FontSize = 11.5,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 4, 0),
+                FontSize = 14,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = TextMuted,
             };
             icon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
 
-            var label = new TextBlock
+            var dot = new Ellipse
             {
-                Text = title,
-                FontSize = 11.5,
-                FontWeight = FontWeights.Medium,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-
-            var content = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
+                Width = 3.5,
+                Height = 3.5,
+                Fill = TextPrimary,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 2, 0, 0),
+                Opacity = 0,
             };
-            content.Children.Add(icon);
-            content.Children.Add(label);
 
-            var pill = new Border
+            var inner = new StackPanel
             {
-                CornerRadius = new CornerRadius(7),
-                Padding = new Thickness(6, 5, 6, 5),
-                Margin = new Thickness(1.5, 0, 1.5, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            inner.Children.Add(icon);
+            inner.Children.Add(dot);
+
+            var hit = new Border
+            {
+                Width = 28,
+                Height = 26,
+                Margin = new Thickness(4, 0, 4, 0),
                 Background = Brushes.Transparent,
                 Cursor = Cursors.Hand,
-                Child = content,
+                ToolTip = title,
+                Child = inner,
             };
 
-            var capturedTab = tab;
-            pill.MouseEnter += (_, _) =>
+            var captured = tab;
+            hit.MouseEnter += (_, _) =>
             {
-                if (_activeTab != capturedTab)
-                    pill.SetResourceReference(Border.BackgroundProperty, "Brush.Hover");
+                if (_activeTab != captured)
+                    icon.Foreground = FrozenBrush(0xCC, 0xFF, 0xFF, 0xFF);
             };
-            pill.MouseLeave += (_, _) =>
+            hit.MouseLeave += (_, _) =>
             {
-                if (_activeTab != capturedTab)
-                {
-                    pill.ClearValue(Border.BackgroundProperty);
-                    pill.Background = Brushes.Transparent;
-                }
+                if (_activeTab != captured)
+                    icon.Foreground = TextMuted;
             };
-            pill.MouseLeftButtonUp += (_, _) => SwitchTab(capturedTab);
+            hit.MouseLeftButtonUp += (_, _) => SwitchTab(captured);
 
-            _tabButtons[tab] = pill;
-            _tabTexts[tab] = (icon, label);
-            strip.Children.Add(pill);
+            _tabItems[tab] = (hit, icon, dot);
+            strip.Children.Add(hit);
         }
 
-        var container = new Border
-        {
-            CornerRadius = new CornerRadius(9),
-            Padding = new Thickness(3),
-            Margin = new Thickness(0, 0, 0, 12),
-            Child = strip,
-        };
-        container.SetResourceReference(Border.BackgroundProperty, "Brush.Field");
-        container.PreviewMouseWheel += (_, e) =>
+        strip.PreviewMouseWheel += (_, e) =>
         {
             int idx = Array.FindIndex(TabDefs, t => t.Tab == _activeTab);
             int delta = e.Delta > 0 ? -1 : 1;
@@ -322,7 +447,8 @@ public sealed class MediaPopup : BarPopup
             SwitchTab(TabDefs[next].Tab);
             e.Handled = true;
         };
-        return container;
+
+        return strip;
     }
 
     private void SwitchTab(HubTab tab)
@@ -334,8 +460,9 @@ public sealed class MediaPopup : BarPopup
             view.Visibility = t == tab ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateTabStyles();
+        UpdateBackdropLayer();
 
-        Width = tab is HubTab.Terminal or HubTab.GitHub ? 600 : 480;
+        Width = tab is HubTab.Terminal or HubTab.GitHub ? 600 : 500;
         AdjustPopupBounds();
 
         switch (tab)
@@ -348,7 +475,7 @@ public sealed class MediaPopup : BarPopup
                 RefreshMixerTab();
                 break;
             case HubTab.Terminal:
-                _termCwdText.Text = SharedTerminal.CurrentDirectory;
+                UpdateTerminalCwd();
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, () => _termInputBox.Focus());
                 break;
             case HubTab.AI:
@@ -371,25 +498,11 @@ public sealed class MediaPopup : BarPopup
 
     private void UpdateTabStyles()
     {
-        foreach (var (tab, pill) in _tabButtons)
+        foreach (var (tab, (_, icon, dot)) in _tabItems)
         {
             bool active = tab == _activeTab;
-            var (icon, label) = _tabTexts[tab];
-            if (active)
-            {
-                pill.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
-                icon.SetResourceReference(TextBlock.ForegroundProperty, "Brush.AccentText");
-                label.SetResourceReference(TextBlock.ForegroundProperty, "Brush.AccentText");
-                label.FontWeight = FontWeights.SemiBold;
-            }
-            else
-            {
-                pill.ClearValue(Border.BackgroundProperty);
-                pill.Background = Brushes.Transparent;
-                icon.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-                label.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-                label.FontWeight = FontWeights.Medium;
-            }
+            icon.Foreground = active ? TextPrimary : TextMuted;
+            dot.Opacity = active ? 1.0 : 0.0;
         }
     }
 
@@ -416,26 +529,19 @@ public sealed class MediaPopup : BarPopup
     }
 
     // =========================================================================
-    // Tab 1: Music (Media Player + Inline Synced Lyrics)
+    // Tab 1: Music (OpenPixel Notch Player + Inline Synced Lyrics)
     // =========================================================================
 
     private UIElement BuildMusicTab()
     {
-        _musicBackdropGrad = new Border { Visibility = Visibility.Collapsed };
-        _musicBackdropScrim = new Border
-        {
-            Background = new SolidColorBrush(Color.FromArgb(0x99, 0x12, 0x14, 0x18)),
-            Visibility = Visibility.Collapsed,
-        };
-
-        // Top row: 76x76 art + 22x22 app badge + Track metadata
+        // Main Horizontal Row: 64x64 cover + Title/Artist + Bare Transport Controls
         _artPlaceholder = new TextBlock
         {
             Text = "\uE8D6",
-            FontSize = 28,
+            FontSize = 24,
+            Foreground = TextMuted,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Opacity = 0.55,
         };
         _artPlaceholder.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
 
@@ -444,25 +550,25 @@ public sealed class MediaPopup : BarPopup
 
         var artClip = new Border
         {
-            Width = 76,
-            Height = 76,
-            CornerRadius = new CornerRadius(10),
+            Width = 64,
+            Height = 64,
+            CornerRadius = new CornerRadius(11),
             ClipToBounds = true,
+            Background = FrozenBrush(0x16, 0xFF, 0xFF, 0xFF),
             Child = new Grid { Children = { _artPlaceholder, _artImage } },
         };
-        artClip.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
 
         _sourceAppIcon = new Image { Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(_sourceAppIcon, BitmapScalingMode.HighQuality);
         _sourceAppBadge = new Border
         {
-            Width = 22,
-            Height = 22,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(2),
-            Background = new SolidColorBrush(Color.FromArgb(0xD8, 0x14, 0x16, 0x1C)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)),
-            BorderThickness = new Thickness(0.8),
+            Width = 20,
+            Height = 20,
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(2.5),
+            Background = FrozenBrush(0xE0, 0x14, 0x14, 0x16),
+            BorderBrush = FrozenBrush(0x40, 0xFF, 0xFF, 0xFF),
+            BorderThickness = new Thickness(1),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(0, 0, -4, -4),
@@ -472,9 +578,8 @@ public sealed class MediaPopup : BarPopup
 
         var artHost = new Grid
         {
-            Width = 76,
-            Height = 76,
-            Margin = new Thickness(0, 0, 14, 0),
+            Width = 64,
+            Height = 64,
             VerticalAlignment = VerticalAlignment.Center,
         };
         artHost.Children.Add(artClip);
@@ -483,42 +588,72 @@ public sealed class MediaPopup : BarPopup
         _titleText = new TextBlock
         {
             FontSize = 15,
-            FontWeight = FontWeights.Bold,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextPrimary,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
         _artistText = new TextBlock
         {
-            FontSize = 13,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 2, 0, 0),
-        };
-        _albumSourceText = new TextBlock
-        {
-            FontSize = 11.5,
+            FontSize = 12.5,
+            Foreground = TextSecondary,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(0, 2, 0, 0),
         };
 
-        var metaStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var metaStack = new StackPanel
+        {
+            Margin = new Thickness(14, 0, 12, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         metaStack.Children.Add(_titleText);
         metaStack.Children.Add(_artistText);
-        metaStack.Children.Add(_albumSourceText);
 
-        var topRow = new Grid();
-        topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        topRow.Children.Add(artHost);
+        _prevBtn = MakeBareTransportBtn("\uE892", 16, null, async () =>
+        {
+            await OpenPixelMediaService.Instance.PreviousAsync();
+            await Task.Delay(150);
+            await PollMediaAsync();
+        });
+        _playBtn = MakeBareTransportBtn("\uE768", 22, tb => _playGlyph = tb, async () =>
+        {
+            await OpenPixelMediaService.Instance.PlayPauseAsync();
+            await Task.Delay(120);
+            await PollMediaAsync();
+        });
+        _nextBtn = MakeBareTransportBtn("\uE893", 16, null, async () =>
+        {
+            await OpenPixelMediaService.Instance.NextAsync();
+            await Task.Delay(150);
+            await PollMediaAsync();
+        });
+
+        var transportRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        transportRow.Children.Add(_prevBtn);
+        transportRow.Children.Add(_playBtn);
+        transportRow.Children.Add(_nextBtn);
+
+        var mainRow = new Grid { Margin = new Thickness(18, 6, 18, 12) };
+        mainRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        mainRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        mainRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        mainRow.Children.Add(artHost);
         Grid.SetColumn(metaStack, 1);
-        topRow.Children.Add(metaStack);
+        mainRow.Children.Add(metaStack);
+        Grid.SetColumn(transportRow, 2);
+        mainRow.Children.Add(transportRow);
 
-        // Interactive Progress Bar (Height = 20)
+        // Sleek Progress Bar (Height = 18)
         _progressCanvas = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
         _progressHost = new Grid
         {
-            Height = 20,
+            Height = 18,
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
-            Margin = new Thickness(0, 12, 0, 2),
+            Margin = new Thickness(18, 0, 18, 6),
         };
         _progressHost.Children.Add(_progressCanvas);
         _progressHost.SizeChanged += (_, _) => RedrawProgressVisual();
@@ -539,286 +674,263 @@ public sealed class MediaPopup : BarPopup
             await OpenPixelMediaService.Instance.SeekAsync(_interpolatedPos);
         };
 
-        // Times + Style-cycle button
-        _elapsedText = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-        _remainingText = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-
-        _progressStyleLabel = new TextBlock
+        // Compact Bottom Controls Row (3-column Grid: Auto | * | Auto)
+        _elapsedText = new TextBlock
         {
-            Text = NormalizeProgressStyle(SettingsStore.Current.OpenPixelProgressStyle),
-            FontSize = 10,
-            FontWeight = FontWeights.SemiBold,
+            FontSize = 11,
+            FontFamily = MonoFont,
+            Foreground = TextTime,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _progressStyleBtn = new Border
+        _remainingText = new TextBlock
         {
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(6, 2, 6, 2),
-            Margin = new Thickness(6, 0, 0, 0),
-            Cursor = Cursors.Hand,
-            ToolTip = "Cycle progress bar style (Wave / Pixels / SongShape / Simple)",
-            Child = _progressStyleLabel,
-        };
-        _progressStyleBtn.SetResourceReference(Border.BackgroundProperty, "Brush.Hover");
-        _progressStyleBtn.MouseLeftButtonUp += (_, _) => CycleProgressStyle();
-
-        var rightTime = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
+            FontSize = 11,
+            FontFamily = MonoFont,
+            Foreground = TextTime,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        rightTime.Children.Add(_remainingText);
-        rightTime.Children.Add(_progressStyleBtn);
 
-        var timeRow = new Grid { Margin = new Thickness(0, 0, 0, 4) };
-        timeRow.Children.Add(_elapsedText);
-        timeRow.Children.Add(rightTime);
-
-        // Transport Controls row: Prev, Play/Pause circle, Next
-        _prevBtn = TransportIconButton("\uE892", 18, async () =>
-        {
-            await OpenPixelMediaService.Instance.PreviousAsync();
-            await Task.Delay(150);
-            await PollMediaAsync();
-        });
-        _playGlyph = new TextBlock
-        {
-            Text = "\uE768",
-            FontSize = 18,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        _playGlyph.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        var playCircle = new Border
-        {
-            Width = 42,
-            Height = 42,
-            CornerRadius = new CornerRadius(21),
-            IsHitTestVisible = false,
-            Child = _playGlyph,
-        };
-        playCircle.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
-        _playBtn = TransportIconButton(null, 0, async () =>
-        {
-            await OpenPixelMediaService.Instance.PlayPauseAsync();
-            await Task.Delay(120);
-            await PollMediaAsync();
-        });
-        _playBtn.Width = 52;
-        _playBtn.Height = 46;
-        _playBtn.Content = playCircle;
-
-        _nextBtn = TransportIconButton("\uE893", 18, async () =>
-        {
-            await OpenPixelMediaService.Instance.NextAsync();
-            await Task.Delay(150);
-            await PollMediaAsync();
-        });
-
-        var transportRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 2, 0, 6),
-        };
-        transportRow.Children.Add(_prevBtn);
-        transportRow.Children.Add(_playBtn);
-        transportRow.Children.Add(_nextBtn);
-
-        // Action & Volume row
         _masterMuteGlyph = new TextBlock
         {
             Text = "\uE767",
             FontSize = 13,
+            Foreground = FrozenBrush(0xCC, 0xFF, 0xFF, 0xFF),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
         _masterMuteGlyph.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        _masterMuteBtn = MakeMiniCircleButton(_masterMuteGlyph, "Mute / Unmute", () =>
+        _masterMuteBtn = new Border
+        {
+            Width = 24,
+            Height = 24,
+            CornerRadius = new CornerRadius(12),
+            Background = Brushes.Transparent,
+            Cursor = Cursors.Hand,
+            ToolTip = "Mute / Unmute",
+            Child = _masterMuteGlyph,
+        };
+        _masterMuteBtn.MouseEnter += (_, _) => _masterMuteBtn.Background = PillBg;
+        _masterMuteBtn.MouseLeave += (_, _) => _masterMuteBtn.Background = Brushes.Transparent;
+        _masterMuteBtn.MouseLeftButtonUp += (_, _) =>
         {
             AudioVolume.SetMute(!AudioVolume.GetMute());
             RefreshMasterAudio();
-        });
-
-        _musicVolSlider = new Slider
-        {
-            Width = 80,
-            Minimum = 0,
-            Maximum = 100,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(4, 0, 8, 0),
-            ToolTip = "Master Volume",
         };
-        _musicVolSlider.SetResourceReference(StyleProperty, "ThinSlider");
-        _musicVolSlider.ValueChanged += (_, e) =>
+
+        _musicVolSlider = new ThinTrackSlider(width: 72, height: 16, trackHeight: 3, showThumb: false);
+        _musicVolSlider.Root.Margin = new Thickness(2, 0, 8, 0);
+        _musicVolSlider.Root.ToolTip = "Master Volume";
+        _musicVolSlider.ValueChanged += val =>
         {
             if (_updatingMusicVol) return;
-            AudioVolume.SetVolume((float)(e.NewValue / 100.0));
+            AudioVolume.SetVolume((float)(val / 100.0));
             RefreshMasterAudio(skipSlider: true);
         };
 
-        var volGroup = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        volGroup.Children.Add(_masterMuteBtn);
-        volGroup.Children.Add(_musicVolSlider);
-
-        _loopIcon = new TextBlock { Text = "\uE8EE", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
-        _loopIcon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        _loopLabel = new TextBlock { Text = "Loop", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
-        var loopInner = new StackPanel { Orientation = Orientation.Horizontal };
-        loopInner.Children.Add(_loopIcon);
-        loopInner.Children.Add(_loopLabel);
+        _loopLabel = new TextBlock
+        {
+            Text = "\u21BB Loop",
+            FontSize = 11,
+            FontWeight = FontWeights.Medium,
+            Foreground = TextPrimary,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         _loopPill = new Border
         {
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(9, 4, 9, 4),
-            Margin = new Thickness(0, 0, 5, 0),
+            CornerRadius = new CornerRadius(11),
+            Padding = new Thickness(9, 3, 9, 3),
+            Margin = new Thickness(0, 0, 6, 0),
+            BorderThickness = new Thickness(1),
+            BorderBrush = Brushes.Transparent,
+            Background = CircleBtnBg,
             Cursor = Cursors.Hand,
             ToolTip = "Toggle Auto-Loop",
-            Child = loopInner,
+            Child = _loopLabel,
         };
+        _loopPill.MouseEnter += (_, _) =>
+        {
+            if (!OpenPixelMediaService.Instance.LoopEnabled)
+                _loopPill.Background = CircleBtnHoverBg;
+        };
+        _loopPill.MouseLeave += (_, _) => UpdateMusicToggleButtons();
         _loopPill.MouseLeftButtonUp += (_, _) =>
         {
             OpenPixelMediaService.Instance.LoopEnabled = !OpenPixelMediaService.Instance.LoopEnabled;
             UpdateMusicToggleButtons();
         };
 
-        _paletteIcon = new TextBlock { Text = "\uE790", FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _paletteIcon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        _paletteToggle = MakeMiniCircleButton(_paletteIcon, "Toggle Album Color Backdrop", () =>
+        string curStyle = NormalizeProgressStyle(SettingsStore.Current.OpenPixelProgressStyle);
+        _styleCycleBtn = MakeMusicCircleBtn("\uE9D9", $"Progress style: {curStyle}", CycleProgressStyle);
+        _styleCycleBtn.Margin = new Thickness(0, 0, 5, 0);
+
+        _paletteToggle = MakeMusicCircleBtn("\uE790", "Album Color Backdrop", () =>
         {
             SettingsStore.Current.OpenPixelAlbumBackdrop = !SettingsStore.Current.OpenPixelAlbumBackdrop;
             SettingsStore.Save();
-            ApplyMusicCardTheme();
+            UpdateBackdropLayer();
             UpdateMusicToggleButtons();
             RedrawProgressVisual();
         });
         _paletteToggle.Margin = new Thickness(0, 0, 5, 0);
 
-        _lyricsIcon = new TextBlock { Text = "\uE8C1", FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _lyricsIcon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        _lyricsToggle = MakeMiniCircleButton(_lyricsIcon, "Toggle Inline Synced Lyrics", () =>
+        _lyricsToggle = MakeMusicCircleBtn("\uE8C1", "Inline Synced Lyrics", () =>
         {
             _inlineLyricsExpanded = !_inlineLyricsExpanded;
-            _lyricsBox.Visibility = _inlineLyricsExpanded ? Visibility.Visible : Visibility.Collapsed;
+            _lyricsHost.Visibility = _inlineLyricsExpanded ? Visibility.Visible : Visibility.Collapsed;
             UpdateMusicToggleButtons();
             if (_inlineLyricsExpanded && _mediaState.HasSession && _lyrics.Count == 0 && !_lyricsLoading)
                 _ = FetchInlineLyricsAsync(_mediaState);
             AdjustPopupBounds();
+            if (_inlineLyricsExpanded)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CenterActiveLyric(animate: false));
         });
         _lyricsToggle.Margin = new Thickness(0, 0, 5, 0);
 
-        var fsIcon = new TextBlock { Text = "\uE740", FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        fsIcon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        var fsBtn = MakeMiniCircleButton(fsIcon, "Fullscreen BetterLyrics", () =>
+        var fsBtn = MakeMusicCircleBtn("\uE740", "Fullscreen BetterLyrics", () =>
         {
             CloseMenu();
             OpenPixelLyricsWindow.ShowOrFocus();
         });
 
-        var rightActions = new StackPanel
+        var centerControls = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
+            HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        rightActions.Children.Add(_loopPill);
-        rightActions.Children.Add(_paletteToggle);
-        rightActions.Children.Add(_lyricsToggle);
-        rightActions.Children.Add(fsBtn);
+        centerControls.Children.Add(_masterMuteBtn);
+        centerControls.Children.Add(_musicVolSlider.Root);
+        centerControls.Children.Add(_loopPill);
+        centerControls.Children.Add(_styleCycleBtn);
+        centerControls.Children.Add(_paletteToggle);
+        centerControls.Children.Add(_lyricsToggle);
+        centerControls.Children.Add(fsBtn);
 
-        var actionRow = new Grid { Margin = new Thickness(0, 2, 0, 0) };
-        actionRow.Children.Add(volGroup);
-        actionRow.Children.Add(rightActions);
+        var bottomRow = new Grid { Margin = new Thickness(18, 0, 18, 14) };
+        bottomRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bottomRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bottomRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bottomRow.Children.Add(_elapsedText);
+        Grid.SetColumn(centerControls, 1);
+        bottomRow.Children.Add(centerControls);
+        Grid.SetColumn(_remainingText, 2);
+        bottomRow.Children.Add(_remainingText);
 
-        // Inline Synced Lyrics panel
-        _lyricsStack = new StackPanel { Margin = new Thickness(4, 4, 4, 4) };
+        // Inline Synced Lyrics (directly over album backdrop — NO inner box or border)
+        _lyricsStack = new StackPanel { Margin = new Thickness(0, 32, 0, 32) };
         _lyricsScroll = new ScrollViewer
         {
-            MaxHeight = 165,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            MaxHeight = 140,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Background = Brushes.Transparent,
             Content = _lyricsStack,
         };
-        _lyricsBox = new Border
+        _lyricsHost = new Border
         {
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(8, 6, 8, 6),
-            Margin = new Thickness(0, 10, 0, 0),
-            Background = new SolidColorBrush(Color.FromArgb(0x36, 0x00, 0x00, 0x00)),
+            Margin = new Thickness(18, 2, 18, 16),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
             Visibility = Visibility.Collapsed,
             Child = _lyricsScroll,
         };
 
-        var cardContent = new StackPanel { Margin = new Thickness(14) };
-        cardContent.Children.Add(topRow);
-        cardContent.Children.Add(_progressHost);
-        cardContent.Children.Add(timeRow);
-        cardContent.Children.Add(transportRow);
-        cardContent.Children.Add(actionRow);
-        cardContent.Children.Add(_lyricsBox);
-
-        var cardLayers = new Grid();
-        cardLayers.Children.Add(_musicBackdropGrad);
-        cardLayers.Children.Add(_musicBackdropScrim);
-        cardLayers.Children.Add(cardContent);
-
-        _musicCard = new Border
-        {
-            CornerRadius = new CornerRadius(12),
-            ClipToBounds = true,
-            Child = cardLayers,
-        };
+        var root = new StackPanel();
+        root.Children.Add(mainRow);
+        root.Children.Add(_progressHost);
+        root.Children.Add(bottomRow);
+        root.Children.Add(_lyricsHost);
 
         UpdateMusicToggleButtons();
-        ApplyMusicCardTheme();
-        return _musicCard;
+        return root;
     }
 
-    private Button TransportIconButton(string glyph, double size, Func<Task> click)
+    private static Border MakeBareTransportBtn(string glyph, double fontSize, Action<TextBlock> captureGlyph, Func<Task> onClick)
     {
-        TextBlock tb = null;
-        if (glyph != null)
+        var tb = new TextBlock
         {
-            tb = new TextBlock
-            {
-                Text = glyph,
-                FontSize = size,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            tb.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        }
-
-        var btn = new Button
-        {
-            Content = tb,
-            Width = 42,
-            Height = 46,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Cursor = Cursors.Hand,
-            Focusable = false,
-            Template = FlatButtonTemplate(),
+            Text = glyph,
+            FontSize = fontSize,
+            Foreground = TextPrimary,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        btn.Click += async (_, _) => { try { await click(); } catch { } };
-        return btn;
+        tb.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
+        captureGlyph?.Invoke(tb);
+
+        var scale = new ScaleTransform(1, 1);
+        tb.RenderTransform = scale;
+        tb.RenderTransformOrigin = new Point(0.5, 0.5);
+
+        var hit = new Border
+        {
+            Width = 34,
+            Height = 34,
+            Background = Brushes.Transparent,
+            Cursor = Cursors.Hand,
+            Opacity = 0.9,
+            Child = tb,
+        };
+        hit.MouseEnter += (_, _) =>
+        {
+            hit.Opacity = 1.0;
+            scale.ScaleX = 1.08;
+            scale.ScaleY = 1.08;
+        };
+        hit.MouseLeave += (_, _) =>
+        {
+            hit.Opacity = 0.9;
+            scale.ScaleX = 1.0;
+            scale.ScaleY = 1.0;
+        };
+        hit.MouseLeftButtonDown += (_, _) =>
+        {
+            scale.ScaleX = 0.92;
+            scale.ScaleY = 0.92;
+        };
+        hit.MouseLeftButtonUp += async (_, _) =>
+        {
+            scale.ScaleX = 1.08;
+            scale.ScaleY = 1.08;
+            try { await onClick(); } catch { }
+        };
+        return hit;
     }
 
-    private Border MakeMiniCircleButton(TextBlock icon, string tooltip, Action onClick)
+    private static Border MakeMusicCircleBtn(string glyph, string tooltip, Action onClick)
     {
-        var b = new Border
+        var icon = new TextBlock
         {
-            Width = 26,
-            Height = 26,
-            CornerRadius = new CornerRadius(13),
+            Text = glyph,
+            FontSize = 11.5,
+            Foreground = TextPrimary,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        icon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
+
+        var btn = new Border
+        {
+            Width = 24,
+            Height = 24,
+            CornerRadius = new CornerRadius(12),
+            Background = CircleBtnBg,
             Cursor = Cursors.Hand,
             ToolTip = tooltip,
             Child = icon,
         };
-        b.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
-        b.MouseLeftButtonUp += (_, _) => onClick();
-        return b;
+        btn.MouseEnter += (_, _) =>
+        {
+            if (!Equals(btn.Background, AccentBlue))
+                btn.Background = CircleBtnHoverBg;
+        };
+        btn.MouseLeave += (_, _) =>
+        {
+            if (!Equals(btn.Background, AccentBlue))
+                btn.Background = CircleBtnBg;
+        };
+        btn.MouseLeftButtonUp += (_, _) => onClick();
+        return btn;
     }
 
     private async Task PollMediaAsync()
@@ -846,8 +958,6 @@ public sealed class MediaPopup : BarPopup
             _titleText.Text = "Not Playing";
             _artistText.Text = "Open a media app to play music";
             _artistText.Visibility = Visibility.Visible;
-            _albumSourceText.Text = "";
-            _albumSourceText.Visibility = Visibility.Collapsed;
             _artImage.Source = null;
             _artPlaceholder.Visibility = Visibility.Visible;
             _sourceAppBadge.Visibility = Visibility.Collapsed;
@@ -864,12 +974,6 @@ public sealed class MediaPopup : BarPopup
             _titleText.Text = string.IsNullOrWhiteSpace(state.Title) ? "Unknown Track" : state.Title;
             _artistText.Text = state.Artist ?? "";
             _artistText.Visibility = string.IsNullOrWhiteSpace(_artistText.Text) ? Visibility.Collapsed : Visibility.Visible;
-
-            var parts = new List<string>(2);
-            if (!string.IsNullOrWhiteSpace(state.Album)) parts.Add(state.Album);
-            if (!string.IsNullOrWhiteSpace(state.SourceAppName)) parts.Add(state.SourceAppName);
-            _albumSourceText.Text = string.Join(" · ", parts);
-            _albumSourceText.Visibility = parts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
             _artImage.Source = state.AlbumArt;
             _artPlaceholder.Visibility = state.AlbumArt == null ? Visibility.Visible : Visibility.Collapsed;
@@ -913,123 +1017,22 @@ public sealed class MediaPopup : BarPopup
             }
         }
 
-        ApplyMusicCardTheme();
+        UpdateBackdropLayer();
         UpdateMusicToggleButtons();
         UpdateTimeLabels();
         RedrawProgressVisual();
         UpdateActiveInlineLyric();
     }
 
-    private void ApplyMusicCardTheme()
-    {
-        bool backdropActive = SettingsStore.Current.OpenPixelAlbumBackdrop && _mediaState.HasSession;
-        if (backdropActive)
-        {
-            _musicCard.ClearValue(Border.BackgroundProperty);
-            _musicCard.Background = Brushes.Transparent;
-            _musicBackdropGrad.Background = new LinearGradientBrush(
-                _mediaState.DominantColor,
-                _mediaState.SecondaryColor,
-                35);
-            _musicBackdropGrad.Visibility = Visibility.Visible;
-            _musicBackdropScrim.Visibility = Visibility.Visible;
-
-            var white = Brushes.White;
-            var subWhite = new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
-            var mutedWhite = new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF));
-
-            _titleText.Foreground = white;
-            _artistText.Foreground = subWhite;
-            _albumSourceText.Foreground = mutedWhite;
-            _elapsedText.Foreground = mutedWhite;
-            _remainingText.Foreground = mutedWhite;
-            _progressStyleLabel.Foreground = white;
-            _artPlaceholder.Foreground = white;
-            _prevBtn.Foreground = white;
-            _playBtn.Foreground = white;
-            _nextBtn.Foreground = white;
-            _playGlyph.Foreground = white;
-            _masterMuteGlyph.Foreground = white;
-            foreach (var b in new[] { _masterMuteBtn, _paletteToggle, _lyricsToggle })
-            {
-                if (b == _paletteToggle && SettingsStore.Current.OpenPixelAlbumBackdrop) continue;
-                if (b == _lyricsToggle && _inlineLyricsExpanded) continue;
-                b.Background = new SolidColorBrush(Color.FromArgb(0x36, 0xFF, 0xFF, 0xFF));
-            }
-            _lyricsBox.Background = new SolidColorBrush(Color.FromArgb(0x40, 0x00, 0x00, 0x00));
-        }
-        else
-        {
-            _musicBackdropGrad.Visibility = Visibility.Collapsed;
-            _musicBackdropScrim.Visibility = Visibility.Collapsed;
-            _musicCard.SetResourceReference(Border.BackgroundProperty, "Brush.GlassCard");
-
-            _titleText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-            _artistText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-            _artistText.Opacity = 0.82;
-            _albumSourceText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
-            _elapsedText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
-            _remainingText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
-            _progressStyleLabel.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-            _artPlaceholder.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-            _prevBtn.SetResourceReference(Control.ForegroundProperty, "Brush.Text");
-            _playBtn.SetResourceReference(Control.ForegroundProperty, "Brush.Text");
-            _nextBtn.SetResourceReference(Control.ForegroundProperty, "Brush.Text");
-            _playGlyph.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-            _masterMuteGlyph.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-            _masterMuteBtn.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
-            _lyricsBox.SetResourceReference(Border.BackgroundProperty, "Brush.Field");
-        }
-    }
-
     private void UpdateMusicToggleButtons()
     {
-        bool backdrop = SettingsStore.Current.OpenPixelAlbumBackdrop && _mediaState.HasSession;
-
         bool loop = OpenPixelMediaService.Instance.LoopEnabled;
-        if (loop)
-        {
-            _loopPill.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
-            _loopIcon.SetResourceReference(TextBlock.ForegroundProperty, "Brush.AccentText");
-            _loopLabel.SetResourceReference(TextBlock.ForegroundProperty, "Brush.AccentText");
-        }
-        else
-        {
-            if (backdrop)
-            {
-                _loopPill.Background = new SolidColorBrush(Color.FromArgb(0x36, 0xFF, 0xFF, 0xFF));
-                _loopIcon.Foreground = Brushes.White;
-                _loopLabel.Foreground = Brushes.White;
-            }
-            else
-            {
-                _loopPill.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
-                _loopIcon.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-                _loopLabel.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-            }
-        }
+        _loopPill.Background = loop ? FrozenBrush(0x40, 0xFF, 0xFF, 0xFF) : CircleBtnBg;
+        _loopPill.BorderBrush = loop ? TextPrimary : Brushes.Transparent;
+        _loopLabel.Foreground = TextPrimary;
 
-        ApplyCircleToggle(_paletteToggle, _paletteIcon, SettingsStore.Current.OpenPixelAlbumBackdrop, backdrop);
-        ApplyCircleToggle(_lyricsToggle, _lyricsIcon, _inlineLyricsExpanded, backdrop);
-    }
-
-    private static void ApplyCircleToggle(Border btn, TextBlock icon, bool active, bool darkBackdrop)
-    {
-        if (active)
-        {
-            btn.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
-            icon.SetResourceReference(TextBlock.ForegroundProperty, "Brush.AccentText");
-        }
-        else if (darkBackdrop)
-        {
-            btn.Background = new SolidColorBrush(Color.FromArgb(0x36, 0xFF, 0xFF, 0xFF));
-            icon.Foreground = Brushes.White;
-        }
-        else
-        {
-            btn.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
-            icon.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-        }
+        _paletteToggle.Background = SettingsStore.Current.OpenPixelAlbumBackdrop ? AccentBlue : CircleBtnBg;
+        _lyricsToggle.Background = _inlineLyricsExpanded ? AccentBlue : CircleBtnBg;
     }
 
     private void CycleProgressStyle()
@@ -1039,7 +1042,7 @@ public sealed class MediaPopup : BarPopup
         string next = ProgressStyles[(idx + 1) % ProgressStyles.Length];
         SettingsStore.Current.OpenPixelProgressStyle = next;
         SettingsStore.Save();
-        _progressStyleLabel.Text = next;
+        _styleCycleBtn.ToolTip = $"Progress style: {next}";
         RedrawProgressVisual();
     }
 
@@ -1074,7 +1077,7 @@ public sealed class MediaPopup : BarPopup
         }
         else
         {
-            _remainingText.Text = "";
+            _remainingText.Text = "0:00";
         }
     }
 
@@ -1083,20 +1086,17 @@ public sealed class MediaPopup : BarPopup
         _progressCanvas.Children.Clear();
         double w = _progressHost.ActualWidth;
         if (w <= 4) return;
-        const double h = 20.0;
+        const double h = 18.0;
         const double cy = h / 2.0;
 
         double f = _duration > TimeSpan.Zero ? Math.Clamp(_interpolatedPos.TotalSeconds / _duration.TotalSeconds, 0, 1) : 0;
         double px = w * f;
 
-        bool backdrop = SettingsStore.Current.OpenPixelAlbumBackdrop && _mediaState.HasSession;
-        Brush playedBrush = backdrop ? Brushes.White : (Brush)FindResource("Brush.Accent");
-        Brush unplayedBrush = backdrop
-            ? new SolidColorBrush(Color.FromArgb(0x45, 0xFF, 0xFF, 0xFF))
-            : (Brush)FindResource("Brush.Track");
+        Brush playedBrush = BrightBlue;
+        Brush unplayedBrush = TrackLineBrush;
 
         string style = NormalizeProgressStyle(SettingsStore.Current.OpenPixelProgressStyle);
-        _progressStyleLabel.Text = style;
+        _styleCycleBtn.ToolTip = $"Progress style: {style}";
 
         switch (style)
         {
@@ -1126,7 +1126,7 @@ public sealed class MediaPopup : BarPopup
                         StrokeLineJoin = PenLineJoin.Round,
                     };
                     double amp = _isPlaying ? 3.2 : 1.4;
-                    for (double x = 0; x <= px; x += 3)
+                    for (double x = 0; x <= px; x += 2.5)
                     {
                         double y = cy + Math.Sin(x * 0.14 - _wavePhase) * amp;
                         poly.Points.Add(new Point(x, y));
@@ -1136,17 +1136,14 @@ public sealed class MediaPopup : BarPopup
                     _progressCanvas.Children.Add(poly);
                 }
 
-                var dot = new Ellipse { Width = 8, Height = 8, Fill = playedBrush };
-                Canvas.SetLeft(dot, Math.Clamp(px - 4, 0, Math.Max(0, w - 8)));
-                Canvas.SetTop(dot, cy - 4);
-                _progressCanvas.Children.Add(dot);
+                AddPlayheadPill(px, w, cy);
                 break;
             }
             case "Pixels":
             {
-                int count = Math.Clamp((int)(w / 8.0), 12, 56);
+                int count = Math.Clamp((int)(w / 8.0), 14, 56);
                 double slot = w / count;
-                double boxSize = Math.Min(5.0, slot * 0.62);
+                double boxSize = Math.Min(4.5, slot * 0.62);
                 for (int i = 0; i < count; i++)
                 {
                     double cx = (i + 0.5) * slot;
@@ -1163,17 +1160,18 @@ public sealed class MediaPopup : BarPopup
                     Canvas.SetTop(rect, cy - boxSize * 0.5);
                     _progressCanvas.Children.Add(rect);
                 }
+                AddPlayheadPill(px, w, cy);
                 break;
             }
             case "SongShape":
             {
-                int count = _songShapeHeights.Length;
+                int count = _songShapeHeights.Length; // 48 thin vertical bars
                 double slot = w / count;
-                double barW = Math.Max(2.0, slot * 0.58);
+                double barW = Math.Max(2.0, slot * 0.52);
                 for (int i = 0; i < count; i++)
                 {
                     double cx = (i + 0.5) * slot;
-                    double bh = Math.Max(3.0, _songShapeHeights[i] * 16.0);
+                    double bh = Math.Max(3.0, _songShapeHeights[i] * 14.0);
                     bool filled = cx <= px && _duration > TimeSpan.Zero;
                     var bar = new Rectangle
                     {
@@ -1187,43 +1185,62 @@ public sealed class MediaPopup : BarPopup
                     Canvas.SetTop(bar, cy - bh * 0.5);
                     _progressCanvas.Children.Add(bar);
                 }
+                AddPlayheadPill(px, w, cy);
                 break;
             }
             default: // Simple
             {
                 var bg = new Rectangle
                 {
-                    Width = w, Height = 5, RadiusX = 2.5, RadiusY = 2.5,
+                    Width = w,
+                    Height = 3,
+                    RadiusX = 1.5,
+                    RadiusY = 1.5,
                     Fill = unplayedBrush,
                 };
                 Canvas.SetLeft(bg, 0);
-                Canvas.SetTop(bg, cy - 2.5);
+                Canvas.SetTop(bg, cy - 1.5);
                 _progressCanvas.Children.Add(bg);
 
                 if (px > 0)
                 {
                     var fg = new Rectangle
                     {
-                        Width = px, Height = 5, RadiusX = 2.5, RadiusY = 2.5,
+                        Width = px,
+                        Height = 3,
+                        RadiusX = 1.5,
+                        RadiusY = 1.5,
                         Fill = playedBrush,
                     };
                     Canvas.SetLeft(fg, 0);
-                    Canvas.SetTop(fg, cy - 2.5);
+                    Canvas.SetTop(fg, cy - 1.5);
                     _progressCanvas.Children.Add(fg);
                 }
 
-                var dot = new Ellipse { Width = 9, Height = 9, Fill = playedBrush };
-                Canvas.SetLeft(dot, Math.Clamp(px - 4.5, 0, Math.Max(0, w - 9)));
-                Canvas.SetTop(dot, cy - 4.5);
-                _progressCanvas.Children.Add(dot);
+                AddPlayheadPill(px, w, cy);
                 break;
             }
         }
     }
 
+    private void AddPlayheadPill(double px, double totalWidth, double cy)
+    {
+        var pill = new Rectangle
+        {
+            Width = 3,
+            Height = 13,
+            RadiusX = 1.5,
+            RadiusY = 1.5,
+            Fill = TextPrimary,
+        };
+        Canvas.SetLeft(pill, Math.Clamp(px - 1.5, 0, Math.Max(0, totalWidth - 3)));
+        Canvas.SetTop(pill, cy - 6.5);
+        _progressCanvas.Children.Add(pill);
+    }
+
     private static double[] CreateSongShape(string key)
     {
-        const int count = 42;
+        const int count = 48;
         var arr = new double[count];
         uint h = 2166136261u;
         foreach (char c in key ?? "")
@@ -1284,10 +1301,11 @@ public sealed class MediaPopup : BarPopup
             var tb = new TextBlock
             {
                 Text = emptyMsg ?? "No lyrics available.",
-                FontSize = 12,
-                Foreground = new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF)),
+                FontSize = 12.5,
+                Foreground = TextSubtle,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 12, 0, 12),
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 10, 0, 10),
             };
             _lyricsStack.Children.Add(tb);
             return;
@@ -1299,23 +1317,33 @@ public sealed class MediaPopup : BarPopup
             var tb = new TextBlock
             {
                 Text = line.Text,
-                FontSize = 12,
+                FontSize = 12.5,
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(Color.FromArgb(0x96, 0xFF, 0xFF, 0xFF)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                Foreground = TextSubtle,
             };
             var row = new Border
             {
-                CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 4, 8, 4),
                 Margin = new Thickness(0, 1, 0, 1),
                 Background = Brushes.Transparent,
                 Cursor = line.TimestampSec >= 0 ? Cursors.Hand : Cursors.Arrow,
                 Child = tb,
             };
+            int rowIndex = _lyricRows.Count;
             if (line.TimestampSec >= 0)
             {
-                row.MouseEnter += (_, _) => row.Background = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
-                row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
+                row.MouseEnter += (_, _) =>
+                {
+                    if (rowIndex != _activeLyricIndex)
+                        tb.Foreground = FrozenBrush(0xCC, 0xFF, 0xFF, 0xFF);
+                };
+                row.MouseLeave += (_, _) =>
+                {
+                    if (rowIndex != _activeLyricIndex)
+                        tb.Foreground = TextSubtle;
+                };
                 row.MouseLeftButtonUp += async (_, _) =>
                 {
                     var target = TimeSpan.FromSeconds(captured.TimestampSec);
@@ -1343,20 +1371,41 @@ public sealed class MediaPopup : BarPopup
         if (_activeLyricIndex >= 0 && _activeLyricIndex < _lyricRows.Count)
         {
             var prev = _lyricRows[_activeLyricIndex].Text;
-            prev.FontSize = 12;
+            prev.FontSize = 12.5;
             prev.FontWeight = FontWeights.Normal;
-            prev.Foreground = new SolidColorBrush(Color.FromArgb(0x88, 0xFF, 0xFF, 0xFF));
+            prev.Foreground = TextSubtle;
         }
 
         _activeLyricIndex = nextIdx;
         if (_activeLyricIndex >= 0 && _activeLyricIndex < _lyricRows.Count)
         {
             var cur = _lyricRows[_activeLyricIndex];
-            cur.Text.FontSize = 13.5;
+            cur.Text.FontSize = 15;
             cur.Text.FontWeight = FontWeights.Bold;
-            cur.Text.Foreground = Brushes.White;
+            cur.Text.Foreground = TextPrimary;
             if (_inlineLyricsExpanded)
-                cur.Row.BringIntoView();
+                CenterActiveLyric(animate: true);
+        }
+    }
+
+    private void CenterActiveLyric(bool animate)
+    {
+        if (_activeLyricIndex < 0 || _activeLyricIndex >= _lyricRows.Count) return;
+        if (!_inlineLyricsExpanded || _lyricsScroll.ViewportHeight <= 0) return;
+
+        var row = _lyricRows[_activeLyricIndex].Row;
+        if (!row.IsMeasureValid) _lyricsScroll.UpdateLayout();
+
+        try
+        {
+            var pt = row.TransformToAncestor(_lyricsStack).Transform(new Point(0, 0));
+            double target = pt.Y + row.ActualHeight * 0.5 - _lyricsScroll.ViewportHeight * 0.5 + _lyricsStack.Margin.Top;
+            target = Math.Clamp(target, 0, _lyricsScroll.ScrollableHeight);
+            _lyricsScroll.ScrollToVerticalOffset(target);
+        }
+        catch
+        {
+            row.BringIntoView();
         }
     }
 
@@ -1404,61 +1453,94 @@ public sealed class MediaPopup : BarPopup
 
     private UIElement BuildMixerTab()
     {
-        var stack = new StackPanel();
+        var stack = new StackPanel { Margin = new Thickness(18, 6, 18, 16) };
 
-        // Master Volume row
-        _mixerMuteGlyph = new TextBlock { Text = "\uE767", FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        // Master Controls Card
+        _mixerMuteGlyph = new TextBlock
+        {
+            Text = "\uE767",
+            FontSize = 13,
+            Foreground = TextPrimary,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         _mixerMuteGlyph.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        _mixerMuteBtn = MakeMiniCircleButton(_mixerMuteGlyph, "Mute / Unmute", () =>
+        _mixerMuteBtn = MakeDarkCircleButton(_mixerMuteGlyph, 26, "Mute / Unmute", () =>
         {
             AudioVolume.SetMute(!AudioVolume.GetMute());
             RefreshMasterAudio();
         });
 
-        _mixerMasterSlider = new Slider { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) };
-        _mixerMasterSlider.SetResourceReference(StyleProperty, "ThinSlider");
-        _mixerMasterSlider.ValueChanged += (_, e) =>
+        _mixerMasterSlider = new ThinTrackSlider(width: double.NaN, height: 18, trackHeight: 4, showThumb: true);
+        _mixerMasterSlider.Root.Margin = new Thickness(10, 0, 10, 0);
+        _mixerMasterSlider.ValueChanged += val =>
         {
             if (_updatingMixerControls) return;
-            AudioVolume.SetVolume((float)(e.NewValue / 100.0));
+            AudioVolume.SetVolume((float)(val / 100.0));
             RefreshMasterAudio(skipSlider: true);
         };
 
-        _mixerVolPct = new TextBlock { Text = "0%", Width = 36, FontSize = 11.5, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        _mixerVolPct.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
+        _mixerVolPct = new TextBlock
+        {
+            Text = "0%",
+            Width = 38,
+            FontSize = 11.5,
+            FontFamily = MonoFont,
+            Foreground = TextSecondary,
+            TextAlignment = TextAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
 
         var volRow = new Grid();
         volRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         volRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         volRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         volRow.Children.Add(_mixerMuteBtn);
-        Grid.SetColumn(_mixerMasterSlider, 1);
-        volRow.Children.Add(_mixerMasterSlider);
+        Grid.SetColumn(_mixerMasterSlider.Root, 1);
+        volRow.Children.Add(_mixerMasterSlider.Root);
         Grid.SetColumn(_mixerVolPct, 2);
         volRow.Children.Add(_mixerVolPct);
 
         // Brightness row (collapsed if unsupported)
-        var sunIcon = new TextBlock { Text = "\uE706", FontSize = 13, Width = 26, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var sunIcon = new TextBlock
+        {
+            Text = "\uE706",
+            FontSize = 13,
+            Width = 26,
+            Foreground = TextSecondary,
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         sunIcon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        _brightnessSlider = new Slider { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) };
-        _brightnessSlider.SetResourceReference(StyleProperty, "ThinSlider");
-        _brightnessSlider.ValueChanged += (_, e) =>
+
+        _brightnessSlider = new ThinTrackSlider(width: double.NaN, height: 18, trackHeight: 4, showThumb: true);
+        _brightnessSlider.Root.Margin = new Thickness(10, 0, 10, 0);
+        _brightnessSlider.ValueChanged += val =>
         {
             if (_updatingMixerControls) return;
-            int val = (int)Math.Round(e.NewValue);
-            _brightnessPct.Text = val + "%";
-            _ = Task.Run(() => SystemStatus.SetBrightness(val));
+            int iv = (int)Math.Round(val);
+            _brightnessPct.Text = iv + "%";
+            _ = Task.Run(() => SystemStatus.SetBrightness(iv));
         };
-        _brightnessPct = new TextBlock { Text = "100%", Width = 36, FontSize = 11.5, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        _brightnessPct.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
 
-        var brightRow = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+        _brightnessPct = new TextBlock
+        {
+            Text = "100%",
+            Width = 38,
+            FontSize = 11.5,
+            FontFamily = MonoFont,
+            Foreground = TextSecondary,
+            TextAlignment = TextAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        var brightRow = new Grid { Margin = new Thickness(0, 10, 0, 0) };
         brightRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         brightRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         brightRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         brightRow.Children.Add(sunIcon);
-        Grid.SetColumn(_brightnessSlider, 1);
-        brightRow.Children.Add(_brightnessSlider);
+        Grid.SetColumn(_brightnessSlider.Root, 1);
+        brightRow.Children.Add(_brightnessSlider.Root);
         Grid.SetColumn(_brightnessPct, 2);
         brightRow.Children.Add(_brightnessPct);
 
@@ -1469,7 +1551,7 @@ public sealed class MediaPopup : BarPopup
         masterCardStack.Children.Add(SectionHeader("Master Controls"));
         masterCardStack.Children.Add(volRow);
         masterCardStack.Children.Add(_brightnessPanel);
-        stack.Children.Add(GlassCard(masterCardStack, new Thickness(0, 0, 0, 10)));
+        stack.Children.Add(DarkCard(masterCardStack, new Thickness(0, 0, 0, 10)));
 
         // Quick Toggles grid
         var togglesGrid = new UniformGrid { Columns = 2 };
@@ -1501,20 +1583,20 @@ public sealed class MediaPopup : BarPopup
         togglesGrid.Children.Add(_dndChip);
         togglesGrid.Children.Add(_easySnapChip);
         togglesGrid.Children.Add(_radialChip);
-        stack.Children.Add(GlassCard(togglesGrid, new Thickness(0, 0, 0, 10)));
+        stack.Children.Add(DarkCard(togglesGrid, new Thickness(0, 0, 0, 10), padding: new Thickness(9)));
 
         // Per-App Audio Mixer
-        var refreshIcon = new TextBlock { Text = "\uE72C", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        refreshIcon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        var refreshBtn = new Border
+        var refreshIcon = new TextBlock
         {
-            Width = 24, Height = 24, CornerRadius = new CornerRadius(12),
-            Cursor = Cursors.Hand, ToolTip = "Refresh App Sessions",
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Child = refreshIcon,
+            Text = "\uE72C",
+            FontSize = 11.5,
+            Foreground = TextPrimary,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        refreshBtn.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
-        refreshBtn.MouseLeftButtonUp += (_, _) => RebuildAppMixerList();
+        refreshIcon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
+        var refreshBtn = MakeDarkCircleButton(refreshIcon, 24, "Refresh App Sessions", RebuildAppMixerList);
+        refreshBtn.HorizontalAlignment = HorizontalAlignment.Right;
 
         var mixerHeader = new Grid { Margin = new Thickness(0, 0, 0, 8) };
         mixerHeader.Children.Add(SectionHeader("Per-App Volume Mixer", marginBottom: 0));
@@ -1523,7 +1605,7 @@ public sealed class MediaPopup : BarPopup
         _appMixerList = new StackPanel();
         var mixerScroll = new ScrollViewer
         {
-            MaxHeight = 200,
+            MaxHeight = 190,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = _appMixerList,
@@ -1532,16 +1614,28 @@ public sealed class MediaPopup : BarPopup
         var mixerCardStack = new StackPanel();
         mixerCardStack.Children.Add(mixerHeader);
         mixerCardStack.Children.Add(mixerScroll);
-        stack.Children.Add(GlassCard(mixerCardStack));
+        stack.Children.Add(DarkCard(mixerCardStack));
 
         return stack;
     }
 
     private Border MakeQuickToggleChip(string glyph, string label, Action onClick)
     {
-        var icon = new TextBlock { Text = glyph, FontSize = 12.5, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+        var icon = new TextBlock
+        {
+            Text = glyph,
+            FontSize = 12.5,
+            Margin = new Thickness(0, 0, 7, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         icon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-        var text = new TextBlock { Text = label, FontSize = 12, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center };
+        var text = new TextBlock
+        {
+            Text = label,
+            FontSize = 12,
+            FontWeight = FontWeights.Medium,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(icon);
@@ -1549,12 +1643,22 @@ public sealed class MediaPopup : BarPopup
 
         var chip = new Border
         {
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(9),
             Padding = new Thickness(10, 7, 10, 7),
             Margin = new Thickness(3),
             Cursor = Cursors.Hand,
-            Tag = (icon, text),
+            Tag = (icon, text, false),
             Child = row,
+        };
+        chip.MouseEnter += (_, _) =>
+        {
+            var (_, _, active) = ((TextBlock, TextBlock, bool))chip.Tag;
+            if (!active) chip.Background = PillHoverBg;
+        };
+        chip.MouseLeave += (_, _) =>
+        {
+            var (_, _, active) = ((TextBlock, TextBlock, bool))chip.Tag;
+            if (!active) chip.Background = PillBg;
         };
         chip.MouseLeftButtonUp += (_, _) => onClick();
         return chip;
@@ -1622,18 +1726,21 @@ public sealed class MediaPopup : BarPopup
 
     private static void SetChipActive(Border chip, bool active)
     {
-        var (icon, text) = ((TextBlock, TextBlock))chip.Tag;
+        var (icon, text, _) = ((TextBlock, TextBlock, bool))chip.Tag;
+        chip.Tag = (icon, text, active);
         if (active)
         {
-            chip.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
-            icon.SetResourceReference(TextBlock.ForegroundProperty, "Brush.AccentText");
-            text.SetResourceReference(TextBlock.ForegroundProperty, "Brush.AccentText");
+            chip.Background = Brushes.White;
+            icon.Foreground = DarkPillFg;
+            text.Foreground = DarkPillFg;
+            text.FontWeight = FontWeights.SemiBold;
         }
         else
         {
-            chip.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
-            icon.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-            text.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
+            chip.Background = PillBg;
+            icon.Foreground = TextPrimary;
+            text.Foreground = TextSecondary;
+            text.FontWeight = FontWeights.Medium;
         }
     }
 
@@ -1643,8 +1750,12 @@ public sealed class MediaPopup : BarPopup
         var sessions = OpenPixelMediaService.Instance.GetAppAudioSessions();
         if (sessions.Count == 0)
         {
-            var empty = new TextBlock { Text = "No active app audio sessions.", FontSize = 12, Opacity = 0.65 };
-            _appMixerList.Children.Add(empty);
+            _appMixerList.Children.Add(new TextBlock
+            {
+                Text = "No active app audio sessions.",
+                FontSize = 12,
+                Foreground = TextSubtle,
+            });
             AdjustPopupBounds();
             return;
         }
@@ -1655,13 +1766,28 @@ public sealed class MediaPopup : BarPopup
             UIElement iconEl;
             if (s.Icon != null)
             {
-                var img = new Image { Source = s.Icon, Width = 18, Height = 18, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center };
+                var img = new Image
+                {
+                    Source = s.Icon,
+                    Width = 18,
+                    Height = 18,
+                    Stretch = Stretch.Uniform,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
                 iconEl = img;
             }
             else
             {
-                var fallback = new TextBlock { Text = "\uE7F6", FontSize = 14, Width = 18, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                var fallback = new TextBlock
+                {
+                    Text = "\uE7F6",
+                    FontSize = 14,
+                    Width = 18,
+                    Foreground = TextSecondary,
+                    TextAlignment = TextAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
                 fallback.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
                 iconEl = fallback;
             }
@@ -1671,6 +1797,7 @@ public sealed class MediaPopup : BarPopup
                 Text = s.DisplayName,
                 FontSize = 12,
                 Width = 110,
+                Foreground = TextPrimary,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(8, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -1681,51 +1808,45 @@ public sealed class MediaPopup : BarPopup
             var muteGlyph = new TextBlock
             {
                 Text = isMuted ? "\uE74F" : "\uE767",
-                FontSize = 12,
+                FontSize = 11.5,
+                Foreground = isMuted ? TextMuted : TextPrimary,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             muteGlyph.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-            var muteBtn = new Border
-            {
-                Width = 24, Height = 24, CornerRadius = new CornerRadius(12),
-                Margin = new Thickness(0, 0, 8, 0),
-                Cursor = Cursors.Hand,
-                Child = muteGlyph,
-            };
-            muteBtn.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
 
-            var slider = new Slider
+            var slider = new ThinTrackSlider(width: double.NaN, height: 16, trackHeight: 3.5, showThumb: true)
             {
-                Minimum = 0, Maximum = 100,
                 Value = isMuted ? 0 : Math.Round(s.Volume * 100),
-                VerticalAlignment = VerticalAlignment.Center,
             };
-            slider.SetResourceReference(StyleProperty, "ThinSlider");
 
             bool suppress = false;
-            muteBtn.MouseLeftButtonUp += (_, _) =>
+            var muteBtn = MakeDarkCircleButton(muteGlyph, 24, "Toggle App Mute", () =>
             {
                 OpenPixelMediaService.Instance.ToggleAppMute(s.ProcessName);
                 isMuted = !isMuted;
                 muteGlyph.Text = isMuted ? "\uE74F" : "\uE767";
+                muteGlyph.Foreground = isMuted ? TextMuted : TextPrimary;
                 suppress = true;
                 slider.Value = isMuted ? 0 : Math.Round(s.Volume * 100);
                 suppress = false;
-            };
-            slider.ValueChanged += (_, e) =>
+            });
+            muteBtn.Margin = new Thickness(0, 0, 10, 0);
+
+            slider.ValueChanged += val =>
             {
                 if (suppress) return;
-                float vol = (float)(e.NewValue / 100.0);
+                float vol = (float)(val / 100.0);
                 OpenPixelMediaService.Instance.SetAppVolume(s.ProcessName, vol);
                 if (vol > 0 && isMuted)
                 {
                     isMuted = false;
                     muteGlyph.Text = "\uE767";
+                    muteGlyph.Foreground = TextPrimary;
                 }
             };
 
-            var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+            var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1735,8 +1856,8 @@ public sealed class MediaPopup : BarPopup
             row.Children.Add(nameText);
             Grid.SetColumn(muteBtn, 2);
             row.Children.Add(muteBtn);
-            Grid.SetColumn(slider, 3);
-            row.Children.Add(slider);
+            Grid.SetColumn(slider.Root, 3);
+            row.Children.Add(slider.Root);
 
             _appMixerList.Children.Add(row);
         }
@@ -1749,60 +1870,123 @@ public sealed class MediaPopup : BarPopup
 
     private UIElement BuildTerminalTab()
     {
-        var stack = new StackPanel();
+        var stack = new StackPanel { Margin = new Thickness(18, 8, 18, 16) };
+
+        // Top Bar: green dot + "Terminal" + CWD pill + white "PS" pill + dark "Folder" & "Clear" pills
+        var greenDot = new Ellipse
+        {
+            Width = 8,
+            Height = 8,
+            Fill = GreenDotBrush,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0),
+        };
+        var termTitle = new TextBlock
+        {
+            Text = "Terminal",
+            FontSize = 13.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextPrimary,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 10, 0),
+        };
 
         _termCwdText = new TextBlock
         {
             Text = SharedTerminal.CurrentDirectory,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = MonoFont,
             FontSize = 11,
+            Foreground = TextTime,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _termCwdText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
-
-        var clearBtn = MakeSmallActionButton("Clear", () =>
+        _termCwdPill = new Border
         {
-            SharedTerminalOutput.Clear();
-            _termOutputBox.Text = "";
-        });
-        var extBtn = MakeSmallActionButton("External", () =>
+            CornerRadius = new CornerRadius(8),
+            Background = FrozenBrush(0xFF, 0x18, 0x18, 0x1B),
+            BorderBrush = CardBorder,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(8, 3, 8, 3),
+            MaxWidth = 230,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = SharedTerminal.CurrentDirectory,
+            Child = _termCwdText,
+        };
+
+        var leftBar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        leftBar.Children.Add(greenDot);
+        leftBar.Children.Add(termTitle);
+        leftBar.Children.Add(_termCwdPill);
+
+        var psPill = MakePillButton("PS", activeWhite: true, tooltip: "Open external PowerShell Terminal", onClick: () =>
         {
             CloseMenu();
             Launch.Terminal(directory: SharedTerminal.CurrentDirectory);
         });
-        extBtn.Margin = new Thickness(6, 0, 0, 0);
+        var folderPill = MakePillButton("Folder", activeWhite: false, tooltip: "Open current directory in Explorer", onClick: () =>
+        {
+            CloseMenu();
+            Launch.Open(SharedTerminal.CurrentDirectory);
+        });
+        folderPill.Margin = new Thickness(5, 0, 0, 0);
 
-        var headerRight = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        headerRight.Children.Add(clearBtn);
-        headerRight.Children.Add(extBtn);
+        var clearPill = MakePillButton("Clear", activeWhite: false, tooltip: "Clear terminal output", onClick: () =>
+        {
+            SharedTerminalOutput.Clear();
+            _termOutputBox.Text = "";
+        });
+        clearPill.Margin = new Thickness(5, 0, 0, 0);
 
-        var header = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(_termCwdText);
-        Grid.SetColumn(headerRight, 1);
-        header.Children.Add(headerRight);
+        var rightBar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        rightBar.Children.Add(psPill);
+        rightBar.Children.Add(folderPill);
+        rightBar.Children.Add(clearPill);
 
-        _termOutputBox = MakeStyledTextBox("", isReadOnly: true, height: 210, monospace: true);
+        var topBar = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        topBar.Children.Add(leftBar);
+        Grid.SetColumn(rightBar, 1);
+        topBar.Children.Add(rightBar);
+
+        // Output area: #151517 rounded container (CornerRadius = 12, border 1px #1EFFFFFF, Height = 200)
+        _termOutputBox = MakeBorderlessTextBox("", isReadOnly: true, monospace: true, foreground: FrozenBrush(0xFF, 0xE5, 0xE5, 0xEA));
         _termOutputBox.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         _termOutputBox.TextWrapping = TextWrapping.Wrap;
         _termOutputBox.Text = SharedTerminalOutput.ToString();
         if (_termOutputBox.Text.Length > 0)
             _termOutputBox.ScrollToEnd();
 
+        var outputContainer = new Border
+        {
+            Height = 200,
+            CornerRadius = new CornerRadius(12),
+            Background = SurfaceBg,
+            BorderBrush = CardBorder,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 8, 10, 8),
+            Child = _termOutputBox,
+        };
+
+        // Bottom input bar: #151517 rounded pill (CornerRadius = 10, border 1px #22FFFFFF)
         var promptGlyph = new TextBlock
         {
             Text = ">",
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = MonoFont,
             FontSize = 13,
             FontWeight = FontWeights.Bold,
+            Foreground = GreenDotBrush,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(2, 0, 8, 0),
         };
-        promptGlyph.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Accent");
 
-        _termInputBox = MakeStyledTextBox("Enter PowerShell command…", isReadOnly: false, height: double.NaN, monospace: true);
+        _termInputBox = MakeBorderlessTextBox("Enter PowerShell command…", isReadOnly: false, monospace: true);
+        _termInputBox.VerticalAlignment = VerticalAlignment.Center;
         _termInputBox.PreviewKeyDown += async (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -1835,24 +2019,67 @@ public sealed class MediaPopup : BarPopup
             }
         };
 
-        _termRunBtn = new Button { Content = "Run", Padding = new Thickness(12, 4, 12, 5), Margin = new Thickness(8, 0, 0, 0) };
-        _termRunBtn.SetResourceReference(StyleProperty, "AccentButton");
-        _termRunBtn.Click += async (_, _) => await RunTerminalCommandAsync();
+        _termRunLabel = new TextBlock
+        {
+            Text = "Run",
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextPrimary,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _termRunBtn = new Border
+        {
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(12, 4, 12, 4),
+            Margin = new Thickness(8, 0, 0, 0),
+            Background = PillBg,
+            Cursor = Cursors.Hand,
+            Child = _termRunLabel,
+        };
+        _termRunBtn.MouseEnter += (_, _) => { if (!_termBusy) _termRunBtn.Background = PillHoverBg; };
+        _termRunBtn.MouseLeave += (_, _) => _termRunBtn.Background = PillBg;
+        _termRunBtn.MouseLeftButtonUp += async (_, _) => await RunTerminalCommandAsync();
 
-        var inputRow = new Grid { Margin = new Thickness(0, 8, 0, 0) };
-        inputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        inputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        inputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        inputRow.Children.Add(promptGlyph);
+        var inputGrid = new Grid();
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        inputGrid.Children.Add(promptGlyph);
         Grid.SetColumn(_termInputBox, 1);
-        inputRow.Children.Add(_termInputBox);
+        inputGrid.Children.Add(_termInputBox);
         Grid.SetColumn(_termRunBtn, 2);
-        inputRow.Children.Add(_termRunBtn);
+        inputGrid.Children.Add(_termRunBtn);
 
-        stack.Children.Add(header);
-        stack.Children.Add(_termOutputBox);
-        stack.Children.Add(inputRow);
-        return GlassCard(stack);
+        var inputPill = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Background = SurfaceBg,
+            BorderBrush = InputBorder,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 5, 6, 5),
+            Margin = new Thickness(0, 10, 0, 0),
+            Child = inputGrid,
+        };
+
+        var hintText = new TextBlock
+        {
+            Text = "Enter runs · Esc leaves · Up/Down history",
+            FontSize = 10.5,
+            Foreground = TextSubtle,
+            Margin = new Thickness(2, 6, 0, 0),
+        };
+
+        stack.Children.Add(topBar);
+        stack.Children.Add(outputContainer);
+        stack.Children.Add(inputPill);
+        stack.Children.Add(hintText);
+        return stack;
+    }
+
+    private void UpdateTerminalCwd()
+    {
+        _termCwdText.Text = SharedTerminal.CurrentDirectory;
+        _termCwdPill.ToolTip = SharedTerminal.CurrentDirectory;
     }
 
     private async Task RunTerminalCommandAsync()
@@ -1876,7 +2103,7 @@ public sealed class MediaPopup : BarPopup
 
         AppendTerminalLine($"> {cmd}");
         _termBusy = true;
-        _termRunBtn.IsEnabled = false;
+        _termRunBtn.Opacity = 0.5;
         CancelToken(ref _terminalCts);
         _terminalCts = new CancellationTokenSource();
 
@@ -1894,8 +2121,8 @@ public sealed class MediaPopup : BarPopup
         finally
         {
             _termBusy = false;
-            _termRunBtn.IsEnabled = true;
-            _termCwdText.Text = SharedTerminal.CurrentDirectory;
+            _termRunBtn.Opacity = 1.0;
+            UpdateTerminalCwd();
         }
     }
 
@@ -1915,23 +2142,28 @@ public sealed class MediaPopup : BarPopup
 
     private UIElement BuildAiTab()
     {
-        var stack = new StackPanel();
+        var stack = new StackPanel { Margin = new Thickness(18, 6, 18, 16) };
 
         _aiToolsBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        _aiToolsBar.Children.Add(new TextBlock { Text = "Detecting local AI engines…", FontSize = 11.5, Opacity = 0.7 });
+        _aiToolsBar.Children.Add(new TextBlock
+        {
+            Text = "Detecting local AI engines…",
+            FontSize = 11.5,
+            Foreground = TextSubtle,
+        });
         stack.Children.Add(_aiToolsBar);
 
         // Token monitor card
-        _aiTodayTokens = new TextBlock { Text = "—", FontSize = 17, FontWeight = FontWeights.Bold };
-        _aiWeekTokens = new TextBlock { Text = "—", FontSize = 17, FontWeight = FontWeights.Bold };
+        _aiTodayTokens = new TextBlock { Text = "—", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = TextPrimary };
+        _aiWeekTokens = new TextBlock { Text = "—", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = TextPrimary };
         _aiModelsText = new TextBlock
         {
             Text = "Scanning local CLI sessions…",
             FontSize = 11,
+            Foreground = TextSubtle,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 6, 0, 0),
+            Margin = new Thickness(0, 8, 0, 0),
         };
-        _aiModelsText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
 
         var todayCol = new StackPanel();
         todayCol.Children.Add(SubLabel("Today Tokens"));
@@ -1949,10 +2181,11 @@ public sealed class MediaPopup : BarPopup
         tokenStack.Children.Add(SectionHeader("Token Monitor"));
         tokenStack.Children.Add(statsCols);
         tokenStack.Children.Add(_aiModelsText);
-        stack.Children.Add(GlassCard(tokenStack, new Thickness(0, 0, 0, 10)));
+        stack.Children.Add(DarkCard(tokenStack, new Thickness(0, 0, 0, 10)));
 
         // Inline AI Chat
-        _aiPromptBox = MakeStyledTextBox("Ask local AI…", isReadOnly: false, height: double.NaN, monospace: false);
+        _aiPromptBox = MakeBorderlessTextBox("Ask local AI…", isReadOnly: false, monospace: false);
+        _aiPromptBox.VerticalAlignment = VerticalAlignment.Center;
         _aiPromptBox.PreviewKeyDown += async (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -1961,26 +2194,66 @@ public sealed class MediaPopup : BarPopup
                 await AskAiAsync();
             }
         };
-        _aiAskBtn = new Button { Content = "Ask", Padding = new Thickness(14, 4, 14, 5), Margin = new Thickness(8, 0, 0, 0) };
-        _aiAskBtn.SetResourceReference(StyleProperty, "AccentButton");
-        _aiAskBtn.Click += async (_, _) => await AskAiAsync();
 
-        var askRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-        askRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        askRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        askRow.Children.Add(_aiPromptBox);
+        _aiAskLabel = new TextBlock
+        {
+            Text = "Ask",
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = DarkPillFg,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _aiAskBtn = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(12, 4, 12, 4),
+            Margin = new Thickness(8, 0, 0, 0),
+            Background = Brushes.White,
+            Cursor = Cursors.Hand,
+            Child = _aiAskLabel,
+        };
+        _aiAskBtn.MouseEnter += (_, _) => { if (!_aiBusy) _aiAskBtn.Opacity = 0.88; };
+        _aiAskBtn.MouseLeave += (_, _) => { if (!_aiBusy) _aiAskBtn.Opacity = 1.0; };
+        _aiAskBtn.MouseLeftButtonUp += async (_, _) => await AskAiAsync();
+
+        var askGrid = new Grid();
+        askGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        askGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        askGrid.Children.Add(_aiPromptBox);
         Grid.SetColumn(_aiAskBtn, 1);
-        askRow.Children.Add(_aiAskBtn);
+        askGrid.Children.Add(_aiAskBtn);
 
-        _aiResponseBox = MakeStyledTextBox("", isReadOnly: true, height: 150, monospace: false);
+        var askPill = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Background = SurfaceBg,
+            BorderBrush = InputBorder,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 5, 6, 5),
+            Margin = new Thickness(0, 0, 0, 8),
+            Child = askGrid,
+        };
+
+        _aiResponseBox = MakeBorderlessTextBox("", isReadOnly: true, monospace: false, foreground: FrozenBrush(0xFF, 0xE5, 0xE5, 0xEA));
         _aiResponseBox.TextWrapping = TextWrapping.Wrap;
         _aiResponseBox.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
 
+        var responseContainer = new Border
+        {
+            Height = 140,
+            CornerRadius = new CornerRadius(10),
+            Background = SurfaceBg,
+            BorderBrush = CardBorder,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 8, 10, 8),
+            Child = _aiResponseBox,
+        };
+
         var chatStack = new StackPanel();
         chatStack.Children.Add(SectionHeader("Inline AI Chat"));
-        chatStack.Children.Add(askRow);
-        chatStack.Children.Add(_aiResponseBox);
-        stack.Children.Add(GlassCard(chatStack));
+        chatStack.Children.Add(askPill);
+        chatStack.Children.Add(responseContainer);
+        stack.Children.Add(DarkCard(chatStack));
 
         return stack;
     }
@@ -2003,12 +2276,19 @@ public sealed class MediaPopup : BarPopup
                     var t = tool;
                     var dot = new Ellipse
                     {
-                        Width = 7, Height = 7,
-                        Fill = t.Available ? new SolidColorBrush(Color.FromRgb(0x30, 0xD1, 0x58)) : new SolidColorBrush(Color.FromArgb(0x60, 0x8E, 0x8E, 0x93)),
+                        Width = 7,
+                        Height = 7,
+                        Fill = t.Available ? GreenDotBrush : FrozenBrush(0x55, 0x8E, 0x8E, 0x93),
                         Margin = new Thickness(0, 0, 6, 0),
                         VerticalAlignment = VerticalAlignment.Center,
                     };
-                    var lbl = new TextBlock { Text = t.Name, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
+                    var lbl = new TextBlock
+                    {
+                        Text = t.Name,
+                        FontSize = 11.5,
+                        Foreground = TextPrimary,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
                     var row = new StackPanel { Orientation = Orientation.Horizontal };
                     row.Children.Add(dot);
                     row.Children.Add(lbl);
@@ -2016,23 +2296,29 @@ public sealed class MediaPopup : BarPopup
                     string shortKey = t.Name.Split(' ')[0].ToLowerInvariant();
                     var pill = new Border
                     {
-                        CornerRadius = new CornerRadius(10),
-                        Padding = new Thickness(9, 4, 9, 4),
+                        CornerRadius = new CornerRadius(12),
+                        Padding = new Thickness(10, 4, 10, 4),
                         Margin = new Thickness(0, 0, 6, 4),
+                        Background = PillBg,
+                        BorderThickness = new Thickness(1),
+                        BorderBrush = CardBorder,
                         Cursor = t.Available ? Cursors.Hand : Cursors.Arrow,
                         ToolTip = t.Detail,
+                        Tag = (shortKey, lbl),
                         Child = row,
                     };
-                    pill.SetResourceReference(Border.BackgroundProperty, "Brush.Field");
                     if (t.Available)
                     {
                         pill.MouseLeftButtonUp += (_, _) =>
                         {
                             _preferredAiTool = string.Equals(_preferredAiTool, shortKey, StringComparison.OrdinalIgnoreCase) ? null : shortKey;
                             foreach (Border child in _aiToolsBar.Children)
-                                child.SetResourceReference(Border.BackgroundProperty, "Brush.Field");
-                            if (_preferredAiTool != null)
-                                pill.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
+                            {
+                                var (k, text) = ((string, TextBlock))child.Tag;
+                                bool selected = string.Equals(k, _preferredAiTool, StringComparison.OrdinalIgnoreCase);
+                                child.Background = selected ? Brushes.White : PillBg;
+                                text.Foreground = selected ? DarkPillFg : TextPrimary;
+                            }
                         };
                     }
                     _aiToolsBar.Children.Add(pill);
@@ -2068,7 +2354,7 @@ public sealed class MediaPopup : BarPopup
         if (string.IsNullOrEmpty(prompt)) return;
 
         _aiBusy = true;
-        _aiAskBtn.IsEnabled = false;
+        _aiAskBtn.Opacity = 0.5;
         _aiResponseBox.Text = "Thinking…";
         CancelToken(ref _aiCts);
         _aiCts = new CancellationTokenSource();
@@ -2088,21 +2374,123 @@ public sealed class MediaPopup : BarPopup
         finally
         {
             _aiBusy = false;
-            _aiAskBtn.IsEnabled = true;
+            _aiAskBtn.Opacity = 1.0;
         }
     }
 
     // =========================================================================
-    // Tab 5: GitHub (53-Week Contribution Graph)
+    // Tab 5: GitHub (53-Week Contribution Graph + KPI Strip)
     // =========================================================================
 
     private UIElement BuildGitHubTab()
     {
-        var stack = new StackPanel();
+        var stack = new StackPanel { Margin = new Thickness(18, 8, 18, 16) };
 
-        _ghUserBox = MakeStyledTextBox("GitHub username", isReadOnly: false, height: double.NaN, monospace: false);
-        _ghUserBox.Width = 175;
-        _ghUserBox.Text = GitHubContribService.DetectDefaultUsername();
+        // Top Bar: Left "GitHub" + "@user · YYYY"; Right ‹ [YYYY] › User Sync
+        var ghTitle = new TextBlock
+        {
+            Text = "GitHub",
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextPrimary,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _ghUserYearText = new TextBlock
+        {
+            Text = FormatGhSublabel(),
+            FontSize = 11.5,
+            Foreground = FrozenBrush(0x88, 0xFF, 0xFF, 0xFF),
+            Margin = new Thickness(8, 1, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var leftBar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        leftBar.Children.Add(ghTitle);
+        leftBar.Children.Add(_ghUserYearText);
+
+        var prevYearBtn = MakeDarkCircleButton(new TextBlock
+        {
+            Text = "‹",
+            FontSize = 14,
+            Foreground = TextPrimary,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, -2, 0, 0),
+        }, 24, "Previous Year", () =>
+        {
+            _ghYear = Math.Max(2008, _ghYear - 1);
+            UpdateGitHubYearControls();
+            _ = LoadGitHubAsync();
+        });
+
+        _ghYearText = new TextBlock
+        {
+            Text = _ghYear.ToString(CultureInfo.InvariantCulture),
+            FontSize = 11.5,
+            FontWeight = FontWeights.Bold,
+            Foreground = DarkPillFg,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var yearPill = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(10, 3, 10, 3),
+            Margin = new Thickness(4, 0, 4, 0),
+            Background = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = _ghYearText,
+        };
+
+        _ghNextYearBtn = MakeDarkCircleButton(new TextBlock
+        {
+            Text = "›",
+            FontSize = 14,
+            Foreground = TextPrimary,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, -2, 0, 0),
+        }, 24, "Next Year", () =>
+        {
+            if (_ghYear >= DateTime.Now.Year) return;
+            _ghYear++;
+            UpdateGitHubYearControls();
+            _ = LoadGitHubAsync();
+        });
+
+        var userBtn = MakePillButton("User", activeWhite: false, tooltip: "Edit GitHub username", onClick: () =>
+        {
+            bool show = _ghUserEditRow.Visibility != Visibility.Visible;
+            _ghUserEditRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            AdjustPopupBounds();
+            if (show) Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { _ghUserBox.Focus(); _ghUserBox.SelectAll(); });
+        });
+        userBtn.Margin = new Thickness(8, 0, 0, 0);
+
+        var syncBtn = MakePillButton("Sync", activeWhite: false, tooltip: "Refresh contributions", onClick: () =>
+        {
+            _ = LoadGitHubAsync();
+        });
+        syncBtn.Margin = new Thickness(5, 0, 0, 0);
+
+        var rightBar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        rightBar.Children.Add(prevYearBtn);
+        rightBar.Children.Add(yearPill);
+        rightBar.Children.Add(_ghNextYearBtn);
+        rightBar.Children.Add(userBtn);
+        rightBar.Children.Add(syncBtn);
+
+        var topBar = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        topBar.Children.Add(leftBar);
+        topBar.Children.Add(rightBar);
+
+        // Collapsible inline username editor (toggled by "User" pill)
+        _ghUserBox = MakeBorderlessTextBox("GitHub username…", isReadOnly: false, monospace: false);
+        _ghUserBox.Text = _ghUsername;
+        _ghUserBox.VerticalAlignment = VerticalAlignment.Center;
         _ghUserBox.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -2111,54 +2499,42 @@ public sealed class MediaPopup : BarPopup
                 SaveAndLoadGitHub();
             }
         };
+        var saveUserBtn = MakePillButton("Save", activeWhite: true, tooltip: "Load GitHub user", onClick: SaveAndLoadGitHub);
+        saveUserBtn.Margin = new Thickness(8, 0, 0, 0);
 
-        var loadBtn = new Button { Content = "Load", Padding = new Thickness(12, 4, 12, 5), Margin = new Thickness(6, 0, 0, 0) };
-        loadBtn.SetResourceReference(StyleProperty, "AccentButton");
-        loadBtn.Click += (_, _) => SaveAndLoadGitHub();
+        var editGrid = new Grid();
+        editGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        editGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        editGrid.Children.Add(_ghUserBox);
+        Grid.SetColumn(saveUserBtn, 1);
+        editGrid.Children.Add(saveUserBtn);
 
-        var prevYearBtn = MakeSmallActionButton("‹", () =>
+        _ghUserEditRow = new Border
         {
-            _ghYear = Math.Max(2008, _ghYear - 1);
-            UpdateGitHubYearControls();
-            _ = LoadGitHubAsync();
-        });
-        _ghYearText = new TextBlock
-        {
-            Text = _ghYear.ToString(CultureInfo.InvariantCulture),
-            FontSize = 12.5,
-            FontWeight = FontWeights.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 8, 0),
+            CornerRadius = new CornerRadius(10),
+            Background = SurfaceBg,
+            BorderBrush = InputBorder,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 5, 6, 5),
+            Margin = new Thickness(0, 0, 0, 10),
+            Visibility = Visibility.Collapsed,
+            Child = editGrid,
         };
-        _ghNextYearBtn = MakeSmallActionButton("›", () =>
-        {
-            if (_ghYear >= DateTime.Now.Year) return;
-            _ghYear++;
-            UpdateGitHubYearControls();
-            _ = LoadGitHubAsync();
-        });
 
-        var yearSwitcher = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        yearSwitcher.Children.Add(prevYearBtn);
-        yearSwitcher.Children.Add(_ghYearText);
-        yearSwitcher.Children.Add(_ghNextYearBtn);
+        // 4 KPI stat columns
+        _ghStatTotal = new TextBlock { Text = "—", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = TextPrimary };
+        _ghStatTotalLabel = new TextBlock { Text = $"total in {_ghYear}", FontSize = 11, Foreground = TextMuted, Margin = new Thickness(0, 1, 0, 0) };
+        _ghStatToday = new TextBlock { Text = "—", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = TextPrimary };
+        _ghStatStreak = new TextBlock { Text = "—", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = TextPrimary };
+        _ghStatLongest = new TextBlock { Text = "—", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = TextPrimary };
 
-        var leftBar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        leftBar.Children.Add(_ghUserBox);
-        leftBar.Children.Add(loadBtn);
+        var kpiGrid = new UniformGrid { Columns = 4, Margin = new Thickness(0, 2, 0, 12) };
+        kpiGrid.Children.Add(MakeKpiCol(_ghStatTotal, _ghStatTotalLabel));
+        kpiGrid.Children.Add(MakeKpiCol(_ghStatToday, "today"));
+        kpiGrid.Children.Add(MakeKpiCol(_ghStatStreak, "day streak"));
+        kpiGrid.Children.Add(MakeKpiCol(_ghStatLongest, "longest"));
 
-        var topBar = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-        topBar.Children.Add(leftBar);
-        topBar.Children.Add(yearSwitcher);
-
-        _ghSummaryText = new TextBlock
-        {
-            Text = "Enter a GitHub username to view contributions.",
-            FontSize = 12,
-            Margin = new Thickness(0, 0, 0, 8),
-        };
-        _ghSummaryText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
-
+        // 53x7 Contribution Graph Card + Bottom Legend
         _ghGraphCanvas = new Canvas
         {
             Width = 53 * 10 - 1.5,
@@ -2166,33 +2542,104 @@ public sealed class MediaPopup : BarPopup
             HorizontalAlignment = HorizontalAlignment.Center,
         };
 
-        var graphHost = new Border
+        _ghStatusText = new TextBlock
         {
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(10),
-            Child = _ghGraphCanvas,
+            Text = "",
+            FontSize = 11,
+            Foreground = TextSubtle,
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        graphHost.SetResourceReference(Border.BackgroundProperty, "Brush.Field");
+
+        var legendPanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        legendPanel.Children.Add(new TextBlock { Text = "Less", FontSize = 10.5, Foreground = TextSubtle, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+        Color[] legendColors =
+        {
+            Color.FromRgb(0x1B, 0x1B, 0x1E),
+            Color.FromRgb(0x0E, 0x44, 0x29),
+            Color.FromRgb(0x00, 0x6D, 0x32),
+            Color.FromRgb(0x26, 0xA6, 0x41),
+            Color.FromRgb(0x39, 0xD3, 0x53),
+        };
+        foreach (var c in legendColors)
+        {
+            legendPanel.Children.Add(new Border
+            {
+                Width = 8.5,
+                Height = 8.5,
+                CornerRadius = new CornerRadius(2),
+                Background = new SolidColorBrush(c),
+                Margin = new Thickness(1.5, 0, 1.5, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+        legendPanel.Children.Add(new TextBlock { Text = "More", FontSize = 10.5, Foreground = TextSubtle, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+
+        var graphFooter = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+        graphFooter.Children.Add(_ghStatusText);
+        graphFooter.Children.Add(legendPanel);
+
+        var graphStack = new StackPanel();
+        graphStack.Children.Add(_ghGraphCanvas);
+        graphFooter.Margin = new Thickness(0, 10, 0, 0);
+        graphStack.Children.Add(graphFooter);
+
+        var graphCard = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Background = SurfaceBg,
+            BorderBrush = CardBorder,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(12, 12, 12, 10),
+            Child = graphStack,
+        };
 
         stack.Children.Add(topBar);
-        stack.Children.Add(_ghSummaryText);
-        stack.Children.Add(graphHost);
+        stack.Children.Add(_ghUserEditRow);
+        stack.Children.Add(kpiGrid);
+        stack.Children.Add(graphCard);
 
         UpdateGitHubYearControls();
-        return GlassCard(stack);
+        return stack;
+    }
+
+    private static StackPanel MakeKpiCol(TextBlock valueTb, string label) =>
+        MakeKpiCol(valueTb, new TextBlock { Text = label, FontSize = 11, Foreground = TextMuted, Margin = new Thickness(0, 1, 0, 0) });
+
+    private static StackPanel MakeKpiCol(TextBlock valueTb, TextBlock labelTb)
+    {
+        var sp = new StackPanel();
+        sp.Children.Add(valueTb);
+        sp.Children.Add(labelTb);
+        return sp;
+    }
+
+    private string FormatGhSublabel()
+    {
+        string userDisplay = string.IsNullOrWhiteSpace(_ghUsername) ? "no user" : $"@{_ghUsername}";
+        return $"{userDisplay} · {_ghYear}";
     }
 
     private void SaveAndLoadGitHub()
     {
-        string user = _ghUserBox.Text.Trim().TrimStart('@');
-        SettingsStore.Current.OpenPixelGitHubUser = user;
+        _ghUsername = _ghUserBox.Text.Trim().TrimStart('@');
+        SettingsStore.Current.OpenPixelGitHubUser = _ghUsername;
         SettingsStore.Save();
+        _ghUserEditRow.Visibility = Visibility.Collapsed;
+        UpdateGitHubYearControls();
+        AdjustPopupBounds();
         _ = LoadGitHubAsync();
     }
 
     private void UpdateGitHubYearControls()
     {
         _ghYearText.Text = _ghYear.ToString(CultureInfo.InvariantCulture);
+        _ghUserYearText.Text = FormatGhSublabel();
+        _ghStatTotalLabel.Text = $"total in {_ghYear}";
         _ghNextYearBtn.IsEnabled = _ghYear < DateTime.Now.Year;
         _ghNextYearBtn.Opacity = _ghNextYearBtn.IsEnabled ? 1.0 : 0.35;
     }
@@ -2200,10 +2647,14 @@ public sealed class MediaPopup : BarPopup
     private async Task LoadGitHubAsync()
     {
         _ghLoaded = true;
-        string user = _ghUserBox.Text.Trim().TrimStart('@');
+        string user = (_ghUsername ?? "").Trim().TrimStart('@');
         if (string.IsNullOrWhiteSpace(user))
         {
-            _ghSummaryText.Text = "Enter a GitHub username and click Load.";
+            _ghStatusText.Text = "Click User to set a GitHub username.";
+            _ghStatTotal.Text = "—";
+            _ghStatToday.Text = "—";
+            _ghStatStreak.Text = "—";
+            _ghStatLongest.Text = "—";
             _ghGraphCanvas.Children.Clear();
             return;
         }
@@ -2212,14 +2663,15 @@ public sealed class MediaPopup : BarPopup
         _githubCts = new CancellationTokenSource();
         var ct = _githubCts.Token;
 
-        _ghSummaryText.Text = $"Loading @{user} ({_ghYear})…";
+        _ghStatusText.Text = $"Loading @{user} ({_ghYear})…";
 
         try
         {
             var data = await _githubService.FetchYearAsync(user, _ghYear, ct);
             if (ct.IsCancellationRequested) return;
 
-            _ghSummaryText.Text = $"{data.TotalContributions:N0} contributions in {data.Year}";
+            UpdateGitHubStats(data);
+            _ghStatusText.Text = "";
             RenderGitHubGraph(data);
         }
         catch (OperationCanceledException) { }
@@ -2227,10 +2679,55 @@ public sealed class MediaPopup : BarPopup
         {
             if (!ct.IsCancellationRequested)
             {
-                _ghSummaryText.Text = $"Could not load @{user}: {ex.Message}";
+                _ghStatusText.Text = $"Could not load @{user}: {ex.Message}";
                 _ghGraphCanvas.Children.Clear();
             }
         }
+    }
+
+    private void UpdateGitHubStats(GitHubContribService.ContribYear data)
+    {
+        _ghStatTotal.Text = data.TotalContributions.ToString("N0", CultureInfo.InvariantCulture);
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var byDate = new Dictionary<DateOnly, int>(data.Days.Count);
+        foreach (var d in data.Days)
+            byDate[d.Date] = d.Count;
+
+        int todayCount = byDate.TryGetValue(today, out int tc) ? tc : 0;
+        _ghStatToday.Text = todayCount.ToString("N0", CultureInfo.InvariantCulture);
+
+        // Longest streak within the year's days
+        int longest = 0, run = 0;
+        DateOnly? prevDate = null;
+        foreach (var d in data.Days.OrderBy(x => x.Date))
+        {
+            if (d.Count > 0)
+            {
+                run = prevDate.HasValue && d.Date == prevDate.Value.AddDays(1) ? run + 1 : 1;
+                if (run > longest) longest = run;
+            }
+            else
+            {
+                run = 0;
+            }
+            prevDate = d.Date;
+        }
+
+        // Current / ending streak: for current year check backwards from today (or yesterday if today is 0);
+        // for past years check backwards from Dec 31.
+        int streak = 0;
+        DateOnly anchor = data.Year == today.Year ? today : new DateOnly(data.Year, 12, 31);
+        if (byDate.TryGetValue(anchor, out int ac) && ac == 0 && data.Year == today.Year)
+            anchor = anchor.AddDays(-1);
+        while (byDate.TryGetValue(anchor, out int c) && c > 0)
+        {
+            streak++;
+            anchor = anchor.AddDays(-1);
+        }
+
+        _ghStatStreak.Text = streak.ToString("N0", CultureInfo.InvariantCulture);
+        _ghStatLongest.Text = longest.ToString("N0", CultureInfo.InvariantCulture);
     }
 
     private void RenderGitHubGraph(GitHubContribService.ContribYear data)
@@ -2244,24 +2741,14 @@ public sealed class MediaPopup : BarPopup
         var jan1 = new DateOnly(data.Year, 1, 1);
         DateOnly start = jan1.AddDays(-(int)jan1.DayOfWeek);
 
-        bool dark = ThemeManager.IsDark;
-        Brush[] palette = dark
-            ? new Brush[]
-            {
-                new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)),
-                new SolidColorBrush(Color.FromRgb(0x0E, 0x44, 0x29)),
-                new SolidColorBrush(Color.FromRgb(0x00, 0x6D, 0x32)),
-                new SolidColorBrush(Color.FromRgb(0x26, 0xA6, 0x41)),
-                new SolidColorBrush(Color.FromRgb(0x39, 0xD3, 0x53)),
-            }
-            : new Brush[]
-            {
-                new SolidColorBrush(Color.FromArgb(0x1C, 0x00, 0x00, 0x00)),
-                new SolidColorBrush(Color.FromRgb(0x9B, 0xE9, 0xA8)),
-                new SolidColorBrush(Color.FromRgb(0x40, 0xC4, 0x63)),
-                new SolidColorBrush(Color.FromRgb(0x30, 0xA1, 0x4E)),
-                new SolidColorBrush(Color.FromRgb(0x21, 0x6E, 0x39)),
-            };
+        Brush[] palette =
+        {
+            FrozenBrush(0xFF, 0x1B, 0x1B, 0x1E),
+            FrozenBrush(0xFF, 0x0E, 0x44, 0x29),
+            FrozenBrush(0xFF, 0x00, 0x6D, 0x32),
+            FrozenBrush(0xFF, 0x26, 0xA6, 0x41),
+            FrozenBrush(0xFF, 0x39, 0xD3, 0x53),
+        };
 
         for (int col = 0; col < 53; col++)
         {
@@ -2295,7 +2782,7 @@ public sealed class MediaPopup : BarPopup
 
     private UIElement BuildFocusTab()
     {
-        var stack = new StackPanel();
+        var stack = new StackPanel { Margin = new Thickness(18, 6, 18, 16) };
 
         // Pomodoro card
         _pomodoroReadout = new TextBlock
@@ -2303,6 +2790,8 @@ public sealed class MediaPopup : BarPopup
             Text = "25:00",
             FontSize = 30,
             FontWeight = FontWeights.Bold,
+            FontFamily = MonoFont,
+            Foreground = TextPrimary,
             VerticalAlignment = VerticalAlignment.Center,
         };
 
@@ -2310,22 +2799,30 @@ public sealed class MediaPopup : BarPopup
         foreach (int mins in new[] { 25, 15, 5 })
         {
             int m = mins;
-            var pBtn = MakeSmallActionButton($"{m}m", () => FocusTimerService.Instance.Reset(TimeSpan.FromMinutes(m)));
+            var pBtn = MakePillButton($"{m}m", activeWhite: false, tooltip: $"Set {m} min", onClick: () => FocusTimerService.Instance.Reset(TimeSpan.FromMinutes(m)));
             pBtn.Margin = new Thickness(0, 0, 4, 0);
             presets.Children.Add(pBtn);
         }
 
-        _pomodoroStartText = new TextBlock { Text = "Start", FontSize = 12, FontWeight = FontWeights.SemiBold };
-        _pomodoroStartText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.AccentText");
+        _pomodoroStartText = new TextBlock
+        {
+            Text = "Start",
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = DarkPillFg,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         _pomodoroStartBtn = new Border
         {
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 5, 12, 5),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(12, 4, 12, 4),
             Margin = new Thickness(4, 0, 4, 0),
+            Background = Brushes.White,
             Cursor = Cursors.Hand,
             Child = _pomodoroStartText,
         };
-        _pomodoroStartBtn.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
+        _pomodoroStartBtn.MouseEnter += (_, _) => _pomodoroStartBtn.Opacity = 0.88;
+        _pomodoroStartBtn.MouseLeave += (_, _) => _pomodoroStartBtn.Opacity = 1.0;
         _pomodoroStartBtn.MouseLeftButtonUp += (_, _) =>
         {
             var svc = FocusTimerService.Instance;
@@ -2334,9 +2831,14 @@ public sealed class MediaPopup : BarPopup
             else svc.Start(svc.Total);
         };
 
-        var resetBtn = MakeSmallActionButton("Reset", () => FocusTimerService.Instance.Reset(FocusTimerService.Instance.Total));
+        var resetBtn = MakePillButton("Reset", activeWhite: false, tooltip: "Reset timer", onClick: () => FocusTimerService.Instance.Reset(FocusTimerService.Instance.Total));
 
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        var controls = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         controls.Children.Add(presets);
         controls.Children.Add(_pomodoroStartBtn);
         controls.Children.Add(resetBtn);
@@ -2348,28 +2850,23 @@ public sealed class MediaPopup : BarPopup
         var pomoCard = new StackPanel();
         pomoCard.Children.Add(SectionHeader("Pomodoro Focus Timer"));
         pomoCard.Children.Add(pomoRow);
-        stack.Children.Add(GlassCard(pomoCard, new Thickness(0, 0, 0, 10)));
+        stack.Children.Add(DarkCard(pomoCard, new Thickness(0, 0, 0, 10)));
 
         // System Stats card
-        _cpuText = new TextBlock { Text = "CPU: 0%", FontSize = 11.5 };
-        _cpuBarFill = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-        _cpuBarFill.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
-        var cpuTrack = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), Margin = new Thickness(0, 4, 0, 8), ClipToBounds = true, Child = _cpuBarFill };
-        cpuTrack.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
+        _cpuText = new TextBlock { Text = "CPU: 0%", FontSize = 11.5, Foreground = TextPrimary };
+        _cpuBarFill = new Border { Height = 4, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Width = 0, Background = BrightBlue };
+        var cpuTrack = new Border { Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 5, 0, 10), Background = TrackLineBrush, ClipToBounds = true, Child = _cpuBarFill };
 
-        _ramText = new TextBlock { Text = "RAM: 0 / 0 GB (0%)", FontSize = 11.5 };
-        _ramBarFill = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-        _ramBarFill.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
-        var ramTrack = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), Margin = new Thickness(0, 4, 0, 8), ClipToBounds = true, Child = _ramBarFill };
-        ramTrack.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
+        _ramText = new TextBlock { Text = "RAM: 0 / 0 GB (0%)", FontSize = 11.5, Foreground = TextPrimary };
+        _ramBarFill = new Border { Height = 4, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Width = 0, Background = GreenDotBrush };
+        var ramTrack = new Border { Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 5, 0, 10), Background = TrackLineBrush, ClipToBounds = true, Child = _ramBarFill };
 
-        _ramOptimizeStatus = new TextBlock { Text = "", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-        _ramOptimizeStatus.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
+        _ramOptimizeStatus = new TextBlock { Text = "", FontSize = 11, Foreground = TextSubtle, VerticalAlignment = VerticalAlignment.Center };
 
-        var optBtn = MakeSmallActionButton("Optimize RAM", () => _ = OptimizeRamAsync());
+        var optBtn = MakePillButton("Optimize RAM", activeWhite: false, tooltip: "Trim working sets", onClick: () => _ = OptimizeRamAsync());
+        optBtn.HorizontalAlignment = HorizontalAlignment.Right;
         var optRow = new Grid();
         optRow.Children.Add(_ramOptimizeStatus);
-        optBtn.HorizontalAlignment = HorizontalAlignment.Right;
         optRow.Children.Add(optBtn);
 
         var statsStack = new StackPanel();
@@ -2379,10 +2876,11 @@ public sealed class MediaPopup : BarPopup
         statsStack.Children.Add(_ramText);
         statsStack.Children.Add(ramTrack);
         statsStack.Children.Add(optRow);
-        stack.Children.Add(GlassCard(statsStack, new Thickness(0, 0, 0, 10)));
+        stack.Children.Add(DarkCard(statsStack, new Thickness(0, 0, 0, 10)));
 
         // Quick Reminders card
-        _reminderInput = MakeStyledTextBox("Add a quick reminder…", isReadOnly: false, height: double.NaN, monospace: false);
+        _reminderInput = MakeBorderlessTextBox("Add a quick reminder…", isReadOnly: false, monospace: false);
+        _reminderInput.VerticalAlignment = VerticalAlignment.Center;
         _reminderInput.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -2391,21 +2889,31 @@ public sealed class MediaPopup : BarPopup
                 AddReminderFromInput();
             }
         };
-        var addRemBtn = new Button { Content = "+", Padding = new Thickness(12, 3, 12, 4), Margin = new Thickness(6, 0, 0, 0) };
-        addRemBtn.SetResourceReference(StyleProperty, "AccentButton");
-        addRemBtn.Click += (_, _) => AddReminderFromInput();
+        var addRemBtn = MakePillButton("+", activeWhite: true, tooltip: "Add reminder", onClick: AddReminderFromInput);
+        addRemBtn.Margin = new Thickness(8, 0, 0, 0);
 
-        var remInputRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-        remInputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        remInputRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        remInputRow.Children.Add(_reminderInput);
+        var remInputGrid = new Grid();
+        remInputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        remInputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        remInputGrid.Children.Add(_reminderInput);
         Grid.SetColumn(addRemBtn, 1);
-        remInputRow.Children.Add(addRemBtn);
+        remInputGrid.Children.Add(addRemBtn);
+
+        var remInputPill = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Background = SurfaceBg,
+            BorderBrush = InputBorder,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 5, 6, 5),
+            Margin = new Thickness(0, 0, 0, 8),
+            Child = remInputGrid,
+        };
 
         _remindersList = new StackPanel();
         var remScroll = new ScrollViewer
         {
-            MaxHeight = 120,
+            MaxHeight = 115,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = _remindersList,
@@ -2413,9 +2921,9 @@ public sealed class MediaPopup : BarPopup
 
         var remStack = new StackPanel();
         remStack.Children.Add(SectionHeader("Quick Reminders"));
-        remStack.Children.Add(remInputRow);
+        remStack.Children.Add(remInputPill);
         remStack.Children.Add(remScroll);
-        stack.Children.Add(GlassCard(remStack));
+        stack.Children.Add(DarkCard(remStack));
 
         return stack;
     }
@@ -2433,13 +2941,13 @@ public sealed class MediaPopup : BarPopup
         var (usedGb, totalGb, ramPct) = SystemMetricsService.GetMemoryInfo();
 
         _cpuText.Text = $"CPU: {cpu:F0}%";
-        double cpuTrackW = (_cpuBarFill.Parent as Border)?.ActualWidth ?? 400;
-        if (cpuTrackW <= 0) cpuTrackW = 400;
+        double cpuTrackW = (_cpuBarFill.Parent as Border)?.ActualWidth ?? 430;
+        if (cpuTrackW <= 0) cpuTrackW = 430;
         _cpuBarFill.Width = cpuTrackW * Math.Clamp(cpu / 100.0, 0, 1);
 
         _ramText.Text = $"RAM: {usedGb:F1} / {totalGb:F1} GB ({ramPct}%)";
-        double ramTrackW = (_ramBarFill.Parent as Border)?.ActualWidth ?? 400;
-        if (ramTrackW <= 0) ramTrackW = 400;
+        double ramTrackW = (_ramBarFill.Parent as Border)?.ActualWidth ?? 430;
+        if (ramTrackW <= 0) ramTrackW = 430;
         _ramBarFill.Width = ramTrackW * Math.Clamp(ramPct / 100.0, 0, 1);
     }
 
@@ -2466,21 +2974,37 @@ public sealed class MediaPopup : BarPopup
         var items = QuickRemindersService.Instance.GetAll();
         if (items.Count == 0)
         {
-            _remindersList.Children.Add(new TextBlock { Text = "No reminders yet.", FontSize = 11.5, Opacity = 0.6 });
+            _remindersList.Children.Add(new TextBlock { Text = "No reminders yet.", FontSize = 11.5, Foreground = TextSubtle });
             return;
         }
 
         foreach (var item in items)
         {
             var r = item;
-            var cb = new CheckBox
+            var checkGlyph = new TextBlock
             {
-                IsChecked = r.Done,
+                Text = r.Done ? "\uE73E" : "",
+                FontSize = 9,
+                Foreground = DarkPillFg,
+                HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 8, 0),
-                Focusable = false,
             };
-            cb.Click += (_, _) =>
+            checkGlyph.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
+
+            var checkCircle = new Border
+            {
+                Width = 16,
+                Height = 16,
+                CornerRadius = new CornerRadius(8),
+                Margin = new Thickness(0, 0, 9, 0),
+                Background = r.Done ? Brushes.White : Brushes.Transparent,
+                BorderBrush = r.Done ? Brushes.White : FrozenBrush(0x55, 0xFF, 0xFF, 0xFF),
+                BorderThickness = new Thickness(1.2),
+                Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = checkGlyph,
+            };
+            checkCircle.MouseLeftButtonUp += (_, _) =>
             {
                 QuickRemindersService.Instance.Toggle(r.Id);
                 RefreshRemindersList();
@@ -2490,9 +3014,9 @@ public sealed class MediaPopup : BarPopup
             {
                 Text = r.Text,
                 FontSize = 12,
+                Foreground = r.Done ? TextSubtle : TextPrimary,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
-                Opacity = r.Done ? 0.5 : 1.0,
                 TextDecorations = r.Done ? TextDecorations.Strikethrough : null,
             };
 
@@ -2501,22 +3025,24 @@ public sealed class MediaPopup : BarPopup
                 Text = "×",
                 FontSize = 14,
                 FontWeight = FontWeights.Bold,
+                Foreground = TextSubtle,
                 Padding = new Thickness(6, 0, 4, 0),
                 Cursor = Cursors.Hand,
-                Opacity = 0.65,
                 VerticalAlignment = VerticalAlignment.Center,
             };
+            del.MouseEnter += (_, _) => del.Foreground = TextPrimary;
+            del.MouseLeave += (_, _) => del.Foreground = TextSubtle;
             del.MouseLeftButtonUp += (_, _) =>
             {
                 QuickRemindersService.Instance.Remove(r.Id);
                 RefreshRemindersList();
             };
 
-            var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+            var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(cb);
+            row.Children.Add(checkCircle);
             Grid.SetColumn(lbl, 1);
             row.Children.Add(lbl);
             Grid.SetColumn(del, 2);
@@ -2531,7 +3057,7 @@ public sealed class MediaPopup : BarPopup
 
     private UIElement BuildToolsTab()
     {
-        var stack = new StackPanel();
+        var stack = new StackPanel { Margin = new Thickness(18, 6, 18, 16) };
 
         stack.Children.Add(MakeToolCard("\uE8C1", "Fullscreen BetterLyrics", "Immersive synced karaoke & ambient glow", () =>
         {
@@ -2554,87 +3080,167 @@ public sealed class MediaPopup : BarPopup
             WallpaperPickerWindow.ShowOrFocus();
         }));
 
-        // Easy Snap card with toggle switch + preset ComboBox
-        var snapIcon = new TextBlock { Text = "\uE746", FontSize = 16, Width = 28, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        snapIcon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
-
-        _easySnapSwitch = new CheckBox
+        // Easy Snap card with custom sleek toggle switch + preset pills (no default WPF CheckBox/ComboBox)
+        var snapIcon = new TextBlock
         {
-            Content = "Easy Snap Window Zones (Shift + Drag)",
+            Text = "\uE746",
+            FontSize = 15,
+            Foreground = TextPrimary,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        snapIcon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
+        var snapIconBadge = new Border
+        {
+            Width = 32,
+            Height = 32,
+            CornerRadius = new CornerRadius(9),
+            Background = PillBg,
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = snapIcon,
+        };
+
+        var snapTitle = new TextBlock
+        {
+            Text = "Easy Snap Window Zones (Shift + Drag)",
             FontSize = 12.5,
             FontWeight = FontWeights.SemiBold,
-            IsChecked = SettingsStore.Current.OpenPixelEasySnapEnabled,
-            Focusable = false,
-        };
-        _easySnapSwitch.SetResourceReference(StyleProperty, "Switch");
-        _easySnapSwitch.Click += (_, _) =>
-        {
-            if (_updatingTools) return;
-            SettingsStore.Current.OpenPixelEasySnapEnabled = _easySnapSwitch.IsChecked == true;
-            SettingsStore.Save();
+            Foreground = TextPrimary,
+            VerticalAlignment = VerticalAlignment.Center,
         };
 
-        _easySnapCombo = new ComboBox
+        _easySnapThumb = new Border
         {
-            ItemsSource = EasySnapService.Presets,
-            SelectedItem = EasySnapService.Instance.ActivePreset,
-            Width = 155,
-            Margin = new Thickness(0, 8, 0, 0),
+            Width = 16,
+            Height = 16,
+            CornerRadius = new CornerRadius(8),
+            Background = Brushes.White,
             HorizontalAlignment = HorizontalAlignment.Left,
-            Focusable = false,
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        _easySnapCombo.SetResourceReference(StyleProperty, "MacCombo");
-        _easySnapCombo.SelectionChanged += (_, _) =>
+        _easySnapTrack = new Border
         {
-            if (_updatingTools || _easySnapCombo.SelectedItem is not string preset) return;
-            SettingsStore.Current.OpenPixelEasySnapPreset = preset;
+            Width = 36,
+            Height = 20,
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(2),
+            Cursor = Cursors.Hand,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = _easySnapThumb,
+        };
+        _easySnapTrack.MouseLeftButtonUp += (_, _) =>
+        {
+            SettingsStore.Current.OpenPixelEasySnapEnabled = !SettingsStore.Current.OpenPixelEasySnapEnabled;
             SettingsStore.Save();
+            RefreshToolsTab();
         };
 
-        var snapRight = new StackPanel();
-        snapRight.Children.Add(_easySnapSwitch);
-        snapRight.Children.Add(_easySnapCombo);
+        var snapHeader = new Grid();
+        snapHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        snapHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        snapHeader.Children.Add(snapTitle);
+        Grid.SetColumn(_easySnapTrack, 1);
+        snapHeader.Children.Add(_easySnapTrack);
+
+        var presetWrap = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        _easySnapPresetPills.Clear();
+        foreach (var preset in EasySnapService.Presets)
+        {
+            string p = preset;
+            var lbl = new TextBlock
+            {
+                Text = p,
+                FontSize = 11,
+                FontWeight = FontWeights.Medium,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var pill = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(9, 4, 9, 4),
+                Margin = new Thickness(0, 0, 5, 5),
+                Cursor = Cursors.Hand,
+                Child = lbl,
+            };
+            pill.MouseLeftButtonUp += (_, _) =>
+            {
+                SettingsStore.Current.OpenPixelEasySnapPreset = p;
+                SettingsStore.Save();
+                RefreshToolsTab();
+            };
+            _easySnapPresetPills[p] = (pill, lbl);
+            presetWrap.Children.Add(pill);
+        }
+
+        var snapRight = new StackPanel { Margin = new Thickness(12, 0, 0, 0) };
+        snapRight.Children.Add(snapHeader);
+        snapRight.Children.Add(presetWrap);
 
         var snapGrid = new Grid();
         snapGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         snapGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        snapGrid.Children.Add(snapIcon);
+        snapGrid.Children.Add(snapIconBadge);
         Grid.SetColumn(snapRight, 1);
         snapGrid.Children.Add(snapRight);
 
-        stack.Children.Add(GlassCard(snapGrid));
+        stack.Children.Add(DarkCard(snapGrid));
+        RefreshToolsTab();
         return stack;
     }
 
     private void RefreshToolsTab()
     {
-        _updatingTools = true;
-        _easySnapSwitch.IsChecked = SettingsStore.Current.OpenPixelEasySnapEnabled;
-        _easySnapCombo.SelectedItem = EasySnapService.Instance.ActivePreset;
-        _updatingTools = false;
+        bool enabled = SettingsStore.Current.OpenPixelEasySnapEnabled;
+        _easySnapTrack.Background = enabled ? AccentBlue : FrozenBrush(0x2A, 0xFF, 0xFF, 0xFF);
+        _easySnapThumb.HorizontalAlignment = enabled ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+
+        string activePreset = EasySnapService.Instance.ActivePreset;
+        foreach (var (preset, (pill, lbl)) in _easySnapPresetPills)
+        {
+            bool active = string.Equals(preset, activePreset, StringComparison.OrdinalIgnoreCase);
+            pill.Background = active ? Brushes.White : PillBg;
+            lbl.Foreground = active ? DarkPillFg : TextSecondary;
+            lbl.FontWeight = active ? FontWeights.SemiBold : FontWeights.Medium;
+        }
     }
 
-    private Border MakeToolCard(string glyph, string title, string subtitle, Action onClick)
+    private static Border MakeToolCard(string glyph, string title, string subtitle, Action onClick)
     {
-        var icon = new TextBlock { Text = glyph, FontSize = 16, Width = 28, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var icon = new TextBlock
+        {
+            Text = glyph,
+            FontSize = 15,
+            Foreground = TextPrimary,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         icon.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
+        var iconBadge = new Border
+        {
+            Width = 32,
+            Height = 32,
+            CornerRadius = new CornerRadius(9),
+            Background = PillBg,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = icon,
+        };
 
-        var titleTb = new TextBlock { Text = title, FontSize = 12.5, FontWeight = FontWeights.SemiBold };
-        var subTb = new TextBlock { Text = subtitle, FontSize = 11 };
-        subTb.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
+        var titleTb = new TextBlock { Text = title, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary };
+        var subTb = new TextBlock { Text = subtitle, FontSize = 11, Foreground = TextMuted, Margin = new Thickness(0, 1, 0, 0) };
 
-        var textCol = new StackPanel { Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        var textCol = new StackPanel { Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         textCol.Children.Add(titleTb);
         textCol.Children.Add(subTb);
 
-        var chevron = new TextBlock { Text = "\uE76C", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.6 };
+        var chevron = new TextBlock { Text = "\uE76C", FontSize = 11, Foreground = TextSubtle, VerticalAlignment = VerticalAlignment.Center };
         chevron.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Icons");
 
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(icon);
+        row.Children.Add(iconBadge);
         Grid.SetColumn(textCol, 1);
         row.Children.Add(textCol);
         Grid.SetColumn(chevron, 2);
@@ -2642,98 +3248,272 @@ public sealed class MediaPopup : BarPopup
 
         var card = new Border
         {
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(12),
             Padding = new Thickness(12, 10, 12, 10),
             Margin = new Thickness(0, 0, 0, 8),
+            Background = CardBg,
+            BorderBrush = CardBorder,
+            BorderThickness = new Thickness(1),
             Cursor = Cursors.Hand,
             Child = row,
         };
-        card.SetResourceReference(Border.BackgroundProperty, "Brush.GlassCard");
-        card.MouseEnter += (_, _) => card.SetResourceReference(Border.BackgroundProperty, "Brush.Hover");
-        card.MouseLeave += (_, _) => card.SetResourceReference(Border.BackgroundProperty, "Brush.GlassCard");
+        card.MouseEnter += (_, _) => card.Background = CardHoverBg;
+        card.MouseLeave += (_, _) => card.Background = CardBg;
         card.MouseLeftButtonUp += (_, _) => onClick();
         return card;
     }
 
     // =========================================================================
-    // Shared UI Helpers
+    // Custom Sleek Horizontal Slider (No default WPF blue Slider!)
     // =========================================================================
 
-    private static Border GlassCard(UIElement child, Thickness? margin = null)
+    private sealed class ThinTrackSlider
+    {
+        public Grid Root { get; }
+        public event Action<double> ValueChanged;
+
+        private readonly Border _track;
+        private readonly Border _fill;
+        private readonly Border _thumb;
+        private double _value;
+        private bool _dragging;
+        private bool _enabled = true;
+
+        public double Value
+        {
+            get => _value;
+            set
+            {
+                double clamped = Math.Clamp(value, 0, 100);
+                if (Math.Abs(_value - clamped) < 0.01) return;
+                _value = clamped;
+                UpdateVisual();
+            }
+        }
+
+        public bool IsEnabled
+        {
+            get => _enabled;
+            set
+            {
+                _enabled = value;
+                Root.IsHitTestVisible = value;
+                Root.Opacity = value ? 1.0 : 0.4;
+            }
+        }
+
+        public ThinTrackSlider(double width, double height, double trackHeight, bool showThumb)
+        {
+            double radius = trackHeight * 0.5;
+            _fill = new Border
+            {
+                Height = trackHeight,
+                CornerRadius = new CornerRadius(radius),
+                Background = BrightBlue,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Width = 0,
+            };
+
+            _track = new Border
+            {
+                Height = trackHeight,
+                CornerRadius = new CornerRadius(radius),
+                Background = TrackLineBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                ClipToBounds = true,
+                Child = _fill,
+            };
+
+            Root = new Grid
+            {
+                Height = height,
+                Background = Brushes.Transparent,
+                Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            if (!double.IsNaN(width)) Root.Width = width;
+            Root.Children.Add(_track);
+
+            if (showThumb)
+            {
+                _thumb = new Border
+                {
+                    Width = 9,
+                    Height = 9,
+                    CornerRadius = new CornerRadius(4.5),
+                    Background = Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    IsHitTestVisible = false,
+                };
+                Root.Children.Add(_thumb);
+            }
+
+            Root.SizeChanged += (_, _) => UpdateVisual();
+            Root.MouseLeftButtonDown += (_, e) =>
+            {
+                if (!_enabled) return;
+                _dragging = true;
+                Root.CaptureMouse();
+                UpdateFromMouse(e);
+            };
+            Root.MouseMove += (_, e) =>
+            {
+                if (_dragging) UpdateFromMouse(e);
+            };
+            Root.MouseLeftButtonUp += (_, e) =>
+            {
+                if (!_dragging) return;
+                _dragging = false;
+                Root.ReleaseMouseCapture();
+                UpdateFromMouse(e);
+            };
+            Root.MouseWheel += (_, e) =>
+            {
+                if (!_enabled) return;
+                double next = Math.Clamp(_value + (e.Delta > 0 ? 4 : -4), 0, 100);
+                if (Math.Abs(next - _value) >= 0.01)
+                {
+                    _value = next;
+                    UpdateVisual();
+                    ValueChanged?.Invoke(_value);
+                }
+                e.Handled = true;
+            };
+        }
+
+        private void UpdateFromMouse(MouseEventArgs e)
+        {
+            double w = Root.ActualWidth;
+            if (w <= 0) return;
+            double pct = Math.Clamp(e.GetPosition(Root).X / w, 0, 1) * 100.0;
+            _value = pct;
+            UpdateVisual();
+            ValueChanged?.Invoke(_value);
+        }
+
+        private void UpdateVisual()
+        {
+            double w = Root.ActualWidth > 0 ? Root.ActualWidth : (!double.IsNaN(Root.Width) ? Root.Width : 0);
+            if (w <= 0) return;
+            double f = Math.Clamp(_value / 100.0, 0, 1);
+            double fillW = w * f;
+            _fill.Width = fillW;
+            if (_thumb != null)
+            {
+                double x = Math.Clamp(fillW - _thumb.Width * 0.5, 0, Math.Max(0, w - _thumb.Width));
+                _thumb.Margin = new Thickness(x, 0, 0, 0);
+            }
+        }
+    }
+
+    // =========================================================================
+    // Shared Dark Notch UI Helpers
+    // =========================================================================
+
+    private static SolidColorBrush FrozenBrush(byte a, byte r, byte g, byte b)
+    {
+        var br = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        br.Freeze();
+        return br;
+    }
+
+    private static Border DarkCard(UIElement child, Thickness? margin = null, Thickness? padding = null) => new()
+    {
+        CornerRadius = new CornerRadius(12),
+        Padding = padding ?? new Thickness(12),
+        Margin = margin ?? new Thickness(0),
+        Background = CardBg,
+        BorderBrush = CardBorder,
+        BorderThickness = new Thickness(1),
+        Child = child,
+    };
+
+    private static TextBlock SectionHeader(string title, double marginBottom = 8) => new()
+    {
+        Text = title,
+        FontSize = 12,
+        FontWeight = FontWeights.SemiBold,
+        Foreground = TextPrimary,
+        Margin = new Thickness(0, 0, 0, marginBottom),
+    };
+
+    private static TextBlock SubLabel(string text) => new()
+    {
+        Text = text,
+        FontSize = 11,
+        Foreground = TextMuted,
+    };
+
+    private static Border MakeDarkCircleButton(UIElement content, double size, string tooltip, Action onClick)
     {
         var b = new Border
         {
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12),
-            Margin = margin ?? new Thickness(0),
-            Child = child,
-        };
-        b.SetResourceReference(Border.BackgroundProperty, "Brush.GlassCard");
-        return b;
-    }
-
-    private static TextBlock SectionHeader(string title, double marginBottom = 8)
-    {
-        var tb = new TextBlock
-        {
-            Text = title,
-            FontSize = 12,
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, marginBottom),
-        };
-        tb.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
-        return tb;
-    }
-
-    private static TextBlock SubLabel(string text)
-    {
-        var tb = new TextBlock { Text = text, FontSize = 10.5 };
-        tb.SetResourceReference(TextBlock.ForegroundProperty, "Brush.SecondaryText");
-        return tb;
-    }
-
-    private static Border MakeSmallActionButton(string text, Action onClick)
-    {
-        var tb = new TextBlock { Text = text, FontSize = 11.5, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center };
-        var b = new Border
-        {
-            CornerRadius = new CornerRadius(7),
-            Padding = new Thickness(9, 4, 9, 4),
+            Width = size,
+            Height = size,
+            CornerRadius = new CornerRadius(size * 0.5),
+            Background = CircleBtnBg,
             Cursor = Cursors.Hand,
-            Child = tb,
+            ToolTip = tooltip,
+            Child = content,
         };
-        b.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
-        b.MouseEnter += (_, _) => b.SetResourceReference(Border.BackgroundProperty, "Brush.Hover");
-        b.MouseLeave += (_, _) => b.SetResourceReference(Border.BackgroundProperty, "Brush.Track");
+        b.MouseEnter += (_, _) => b.Background = CircleBtnHoverBg;
+        b.MouseLeave += (_, _) => b.Background = CircleBtnBg;
         b.MouseLeftButtonUp += (_, _) => onClick();
         return b;
     }
 
-    private static TextBox MakeStyledTextBox(string placeholder, bool isReadOnly, double height, bool monospace)
+    private static Border MakePillButton(string text, bool activeWhite, string tooltip, Action onClick)
+    {
+        var tb = new TextBlock
+        {
+            Text = text,
+            FontSize = 11,
+            FontWeight = activeWhite ? FontWeights.Bold : FontWeights.Medium,
+            Foreground = activeWhite ? DarkPillFg : FrozenBrush(0xFF, 0xE5, 0xE5, 0xEA),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var b = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(10, 3, 10, 3),
+            Background = activeWhite ? Brushes.White : PillBg,
+            Cursor = Cursors.Hand,
+            ToolTip = tooltip,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = tb,
+        };
+        b.MouseEnter += (_, _) =>
+        {
+            if (activeWhite) b.Opacity = 0.88;
+            else b.Background = PillHoverBg;
+        };
+        b.MouseLeave += (_, _) =>
+        {
+            if (activeWhite) b.Opacity = 1.0;
+            else b.Background = PillBg;
+        };
+        b.MouseLeftButtonUp += (_, _) => onClick();
+        return b;
+    }
+
+    private static TextBox MakeBorderlessTextBox(string placeholder, bool isReadOnly, bool monospace, Brush foreground = null)
     {
         var tb = new TextBox
         {
             IsReadOnly = isReadOnly,
             FontSize = monospace ? 11.5 : 12.5,
-            Padding = new Thickness(8, 5, 8, 5),
-            BorderThickness = new Thickness(1),
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent,
+            Foreground = foreground ?? TextPrimary,
+            CaretBrush = TextPrimary,
             Tag = placeholder,
         };
-        if (!double.IsNaN(height)) tb.Height = height;
-        if (monospace) tb.FontFamily = new FontFamily("Cascadia Mono, Consolas");
-        tb.SetResourceReference(Control.BackgroundProperty, "Brush.Field");
-        tb.SetResourceReference(Control.ForegroundProperty, "Brush.Text");
-        tb.SetResourceReference(TextBox.CaretBrushProperty, "Brush.Text");
-        tb.SetResourceReference(Control.BorderBrushProperty, "Brush.Separator");
+        if (monospace) tb.FontFamily = MonoFont;
 
-        // Rounded template for frosted glass look with watermark placeholder
         var template = new ControlTemplate(typeof(TextBox));
-        var bd = new FrameworkElementFactory(typeof(Border));
-        bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-        bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-        bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
-        bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
-
         var inner = new FrameworkElementFactory(typeof(Grid));
         var sv = new FrameworkElementFactory(typeof(ScrollViewer));
         sv.Name = "PART_ContentHost";
@@ -2744,9 +3524,9 @@ public sealed class MediaPopup : BarPopup
             var wm = new FrameworkElementFactory(typeof(TextBlock));
             wm.Name = "Watermark";
             wm.SetValue(TextBlock.TextProperty, new TemplateBindingExtension(FrameworkElement.TagProperty));
+            wm.SetValue(TextBlock.ForegroundProperty, TextSubtle);
             wm.SetValue(UIElement.IsHitTestVisibleProperty, false);
-            wm.SetValue(UIElement.OpacityProperty, 0.45);
-            wm.SetValue(FrameworkElement.MarginProperty, new Thickness(10, 5, 8, 5));
+            wm.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 0, 0, 0));
             wm.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             wm.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
             inner.AppendChild(wm);
@@ -2756,23 +3536,9 @@ public sealed class MediaPopup : BarPopup
             template.Triggers.Add(emptyTrigger);
         }
 
-        bd.AppendChild(inner);
-        template.VisualTree = bd;
+        template.VisualTree = inner;
         tb.Template = template;
         return tb;
-    }
-
-    private static ControlTemplate FlatButtonTemplate()
-    {
-        var t = new ControlTemplate(typeof(Button));
-        var bg = new FrameworkElementFactory(typeof(Border));
-        bg.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        var cp = new FrameworkElementFactory(typeof(ContentPresenter));
-        cp.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        cp.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-        bg.AppendChild(cp);
-        t.VisualTree = bg;
-        return t;
     }
 
     private static void CancelToken(ref CancellationTokenSource cts)

@@ -6,15 +6,13 @@ using Forms = System.Windows.Forms;
 namespace PearUI.StageManager;
 
 /// <summary>
-/// Stage Manager: the app you're using stays "on stage"; every other app is tucked away (minimized)
-/// and shown as a live thumbnail in a strip on the left. Clicking a thumbnail swaps it onto the stage.
-/// Works on the primary display; windows on other displays are left alone.
+/// Stage Manager: tracks open apps on the primary display and shows a live thumbnail switcher strip
+/// on the left edge without minimizing other open windows. Clicking a thumbnail brings it to front.
 /// </summary>
 public sealed class StageManager
 {
     public static StageManager Instance { get; } = new();
 
-    private const int SW_SHOWMINNOACTIVE = 7;
     private readonly List<string> _recent = new();        // app keys, most recent first
     private readonly HashSet<IntPtr> _minimizedByUs = new();
     private string _stageKey;                              // the app in front
@@ -48,9 +46,6 @@ public sealed class StageManager
             _stageKey = Tracker.ForegroundApp?.Key ?? _recent.FirstOrDefault();
             _stageKeys = _stageKey == null ? new() : new() { _stageKey };
 
-            // Everything except the current app moves to the strip.
-            foreach (var app in Tracker.Apps.Where(a => a.Key != _stageKey)) TuckAway(app);
-
             _settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) };
             _settle.Tick += (_, _) => { _settle.Stop(); ApplyForeground(); };
             Tracker.ForegroundChanged += OnForeground;
@@ -66,7 +61,7 @@ public sealed class StageManager
             _settle = null;
             _strip?.Close();
             _strip = null;
-            // Give back the windows we tucked away, without stealing focus.
+            // Give back any windows tucked away earlier, without stealing focus.
             foreach (var h in _minimizedByUs)
                 if (Win32.IsWindow(h) && Win32.IsIconic(h)) Win32.ShowWindowAsync(h, Win32.SW_SHOWNOACTIVATE);
             _minimizedByUs.Clear();
@@ -113,12 +108,12 @@ public sealed class StageManager
         }
     }
 
-    /// <summary>Puts one window from the strip onto the stage (its app's other windows stay in the strip).</summary>
+    /// <summary>Restores the window if minimized and brings it to the front without minimizing other windows.</summary>
     public void Bring(RunningApp app, AppWindow window)
     {
         if (Win32.IsIconic(window.Hwnd)) Win32.ShowWindow(window.Hwnd, Win32.SW_RESTORE);
         _minimizedByUs.Remove(window.Hwnd);
-        Win32.ActivateWindow(window.Hwnd); // the foreground change moves the old app to the strip
+        Win32.ActivateWindow(window.Hwnd);
     }
 
     // ---------- snapshots: DWM has no live image of a minimized window, so keep the last frame ----------
@@ -181,20 +176,6 @@ public sealed class StageManager
         catch { /* a missing snapshot only means the app icon is shown instead */ }
     }
 
-    private void TuckAway(RunningApp app, HashSet<IntPtr> except = null)
-    {
-        foreach (var w in app.Windows)
-        {
-            if (except != null && except.Contains(w.Hwnd)) continue;
-            if (w.Minimized || Win32.IsIconic(w.Hwnd) || !Win32.IsOnMonitor(w.Hwnd, Screen)) continue;
-            if (GameDetector.IsGameWindow(w.Hwnd)) continue;   // never minimise a game for the stage
-            TakeSnapshot(w.Hwnd);
-            // SHOWMINNOACTIVE: minimizing must not hand focus to yet another app.
-            Win32.ShowWindowAsync(w.Hwnd, SW_SHOWMINNOACTIVE);
-            _minimizedByUs.Add(w.Hwnd);
-        }
-    }
-
     /// <summary>
     /// The foreground flickers while windows open, dialogs pop up and menus appear. Wait a moment, then look at
     /// what is in front: this keeps transient windows from kicking the app off the stage.
@@ -212,8 +193,7 @@ public sealed class StageManager
         var fg = Tracker.ForegroundWindow;
         if (app == null || fg == IntPtr.Zero || !Win32.IsOnMonitor(fg, Screen)) return;
 
-        // A game or full-screen app in front: leave everything as it is. Tucking windows away or swapping the stage while it starts knocks it
-        // out of full screen.
+        // A game or full-screen app in front: leave everything as it is.
         if (GameDetector.IsGameWindow(fg) || FullScreenGuard.IsFullScreenAppActive()) return;
 
         // Popups, menus, tooltips, notifications, splash screens and tiny tool windows are not apps: never swap the stage for them.
@@ -231,9 +211,7 @@ public sealed class StageManager
         _recent.Remove(app.Key);
         _recent.Insert(0, app.Key);
 
-        // Windows that are snapped side by side (Snap Assist, Win+arrows, snap layouts) belong on stage together:
-        // keep the other snapped windows that do not overlap the one you just picked.
-        var keep = new HashSet<IntPtr>();
+        // Windows that are snapped side by side belong on stage together.
         var newKeys = new HashSet<string> { app.Key };
         if (IsSnapped(fg))
         {
@@ -242,13 +220,10 @@ public sealed class StageManager
                     if (w.Hwnd != fg && !Win32.IsIconic(w.Hwnd) && Win32.IsOnMonitor(w.Hwnd, Screen)
                         && IsSnapped(w.Hwnd) && !Overlaps(w.Hwnd, fg))
                     {
-                        keep.Add(w.Hwnd);
                         newKeys.Add(a.Key);
                     }
         }
 
-        foreach (var a in Tracker.Apps.Where(a => _stageKeys.Contains(a.Key) && !newKeys.Contains(a.Key))) TuckAway(a);
-        foreach (var a in Tracker.Apps.Where(a => newKeys.Contains(a.Key) && a.Key != app.Key)) TuckAway(a, keep);
         _stageKeys = newKeys;
         _stageKey = app.Key;
         StripChanged?.Invoke();

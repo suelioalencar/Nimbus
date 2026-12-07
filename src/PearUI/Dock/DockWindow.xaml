@@ -6,7 +6,7 @@
                      Background="Transparent">
     <Canvas x:Name="Surface" ClipToBounds="False" UseLayoutRounding="False" SnapsToDevicePixels="False">
         <Canvas.RenderTransform>
-            <TranslateTransform x:Name="HideOffset" Y="0"/>
+            <TranslateTransform x:Name="HideOffset" X="0" Y="0"/>
         </Canvas.RenderTransform>
 
         <!-- Invisible (alpha=1) area that keeps the mouse "inside" the dock while icons are magnified -->
