@@ -109,6 +109,8 @@ public partial class LauncherWindow : Shell.OverlayWindow
         };
 
         _indexPoll.Tick += (_, _) => UpdateIndexStatus();
+        UniversalFileIndex.Instance.IndexUpdated += OnUniversalIndexUpdated;
+        Closed += (_, _) => UniversalFileIndex.Instance.IndexUpdated -= OnUniversalIndexUpdated;
 
         ApplyZoom(SettingsStore.Current.LauncherZoom, persist: false, reloadIcons: false);
         UpdatePreviewToggleButton();
@@ -164,9 +166,25 @@ public partial class LauncherWindow : Shell.OverlayWindow
         Hide();
     }
 
+    private void OnUniversalIndexUpdated()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            UpdateIndexStatus();
+            if (IsVisible && !string.IsNullOrWhiteSpace(Query.Text) && !_fileDebounce.IsEnabled)
+                _ = SearchFilesAsync(Query.Text);
+        });
+    }
+
     private void UpdateIndexStatus()
     {
         bool indexing = UniversalFileIndex.Instance.IsIndexing;
+        if (indexing)
+        {
+            IndexStatusText.Text = _results.Count == 0 && !string.IsNullOrWhiteSpace(Query.Text)
+                ? "Indexing files…"
+                : "Indexing…";
+        }
         IndexStatusText.Visibility = indexing ? Visibility.Visible : Visibility.Collapsed;
         if (indexing && IsVisible)
         {
@@ -195,34 +213,12 @@ public partial class LauncherWindow : Shell.OverlayWindow
             _results.Clear();
             UpdateResultChrome();
             PreviewPane.Clear();
-            return;
-        }
-
-        var instant = SearchProviders.Instant(q);
-        bool searchFiles = SettingsStore.Current.LauncherSearchFiles;
-
-        if (!searchFiles)
-        {
-            ReplaceResults(instant);
-            LoadIcons(_results.ToList());
-            UpdateResultChrome();
+            UpdateIndexStatus();
             return;
         }
 
         // Preserve existing file results until the async universal search returns so there is no blank flicker.
-        var keptFiles = _results.Where(r => r.IsFileResult).ToList();
-        if (keptFiles.Count == 0)
-        {
-            ReplaceResults(instant);
-        }
-        else
-        {
-            var merged = BuildMergedResults(instant, keptFiles);
-            ReplaceResults(merged);
-        }
-
-        LoadIcons(instant);
-        UpdateResultChrome();
+        UpdateIndexStatus();
         _fileDebounce.Start();
     }
 
@@ -245,39 +241,10 @@ public partial class LauncherWindow : Shell.OverlayWindow
 
         if (ct.IsCancellationRequested || q != Query.Text) return;
 
-        var instant = SearchProviders.Instant(q);
-        var merged = BuildMergedResults(instant, files);
-        ReplaceResults(merged);
+        ReplaceResults(files);
         LoadIcons(_results.ToList());
         UpdateResultChrome();
         UpdateIndexStatus();
-    }
-
-    private static List<SearchResult> BuildMergedResults(List<SearchResult> instant, List<SearchResult> files)
-    {
-        var merged = new List<SearchResult>(instant.Count + files.Count);
-        SearchResult trailingWeb = instant.Count > 0 && instant[^1].Category == "Web" ? instant[^1] : null;
-        int instantCount = trailingWeb != null ? instant.Count - 1 : instant.Count;
-
-        for (int i = 0; i < instantCount; i++)
-            merged.Add(instant[i]);
-
-        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in merged)
-        {
-            if (!string.IsNullOrEmpty(item.FullPath)) seenPaths.Add(item.FullPath);
-            else if (!string.IsNullOrEmpty(item.RevealPath)) seenPaths.Add(item.RevealPath);
-        }
-
-        foreach (var f in files)
-        {
-            string key = f.FullPath ?? f.RevealPath;
-            if (!string.IsNullOrEmpty(key) && !seenPaths.Add(key)) continue;
-            merged.Add(f);
-        }
-
-        if (trailingWeb != null) merged.Add(trailingWeb);
-        return merged;
     }
 
     private void ReplaceResults(List<SearchResult> items)

@@ -209,7 +209,7 @@ public static class SearchProviders
         return expr;
     }
 
-    /// <summary>Queries the fast in-memory universal file index (with direct path resolution and Windows Search fallback).</summary>
+    /// <summary>Queries the fast in-memory universal file index (with direct path resolution).</summary>
     public static List<SearchResult> UniversalFiles(string query, int maxResults = 50, CancellationToken ct = default)
     {
         var list = new List<SearchResult>();
@@ -252,17 +252,6 @@ public static class SearchProviders
         }
 
         if (ct.IsCancellationRequested) return list;
-
-        if (UniversalFileIndex.Instance.TotalIndexedCount == 0)
-        {
-            var fallback = Files(query, ct);
-            foreach (var r in fallback)
-            {
-                if (exactPath != null && string.Equals(r.FullPath, exactPath, StringComparison.OrdinalIgnoreCase)) continue;
-                list.Add(r);
-            }
-            return list;
-        }
 
         var hits = UniversalFileIndex.Instance.Search(query, maxResults, ct);
         foreach (var hit in hits)
