@@ -117,6 +117,7 @@ public class AppSettings
 
     // OpenPixel Dynamic Island & Wellness Reminders
     public bool DynamicIslandEnabled { get; set; } = true;
+    public bool IslandOnLeft { get; set; }
     public bool WellnessRemindersEnabled { get; set; } = true;
     public int WellnessWaterMinutes { get; set; } = 45;
     public int WellnessPostureMinutes { get; set; } = 30;
