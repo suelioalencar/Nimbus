@@ -196,7 +196,9 @@ public sealed class WindowTracker : IDisposable
 
         // Stable ordering: order of first appearance is Z-order; sort by name to avoid jumping icons.
         var list = order.Select(k => apps[k]).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        string sig = string.Join("|", list.Select(a => a.Key + ":" + a.Windows.Count + ":" + a.Windows.Count(w => w.Minimized)));
+        // Window handles (sorted, so a change of Z-order alone is not a change) let the Dock's window tiles follow windows that come and go.
+        string sig = string.Join("|", list.Select(a => a.Key + ":" + a.Windows.Count + ":" + a.Windows.Count(w => w.Minimized)
+            + ":" + string.Join(",", a.Windows.Select(w => w.Hwnd.ToInt64()).OrderBy(h => h))));
         Apps = list;
         if (sig != _lastSignature)
         {
