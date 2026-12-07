@@ -38,6 +38,7 @@ public partial class MenuBarWindow
             new("notifications", NotificationsButton, "Notifications", "", () => Notifications_Click(NotificationsButton, null)),
             new("input", InputButton, "Input method", "", () => Input_Click(InputButton, null)),
             new("search", SearchButton, "Search", "", () => Search_Click(SearchButton, null)),
+            new("widgets", WidgetCenterButton, "Widget Center", "", () => WidgetCenter_Click(WidgetCenterButton, null)),
             new("controlcenter", ControlCenterButton, "Control Center", "", () => ControlCenter_Click(ControlCenterButton, null)),
         };
 
@@ -65,6 +66,12 @@ public partial class MenuBarWindow
     private List<GlassMenu.Entry> ItemMenu(StatusItem item)
     {
         if (IsSnowAirToolItem(item)) return SnowAirToolMenu(item);
+        if (item.Key.StartsWith("glint:", StringComparison.Ordinal))
+            return Menu(
+                Item("Unpin from the Menu Bar", () => GlintMetricsService.SetPinned(item.Key.Substring(6), false)),
+                null,
+                Item("Move Left", () => MoveBy(item, -1)),
+                Item("Move Right", () => MoveBy(item, 1)));
         return Menu(
             Item("Move Left", () => MoveBy(item, -1)),
             Item("Move Right", () => MoveBy(item, 1)),
@@ -78,7 +85,13 @@ public partial class MenuBarWindow
     {
         var hidden = new HashSet<string>(S.MenuBarHidden ?? new());
         var order = S.MenuBarOrder ?? new();
-        var ordered = _statusItems.OrderBy(i => { int k = order.IndexOf(i.Key); return k < 0 ? 1000 + _statusItems.IndexOf(i) : k; }).ToList();
+        var ordered = _statusItems.OrderBy(i =>
+        {
+            double k = order.IndexOf(i.Key);
+            // The Widget Center button, not yet in a saved order, goes just before the Control Center.
+            if (k < 0 && i.Key == "widgets") { int cc = order.IndexOf("controlcenter"); if (cc >= 0) return cc - 0.5; }
+            return k < 0 ? 1000 + _statusItems.IndexOf(i) : k;
+        }).ToList();
 
         var panel = RightPanel.Children;
         foreach (var i in _statusItems) panel.Remove(i.Button);

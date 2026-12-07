@@ -165,6 +165,14 @@ public partial class SettingsWindow : Shell.OverlayWindow
         GlintShowCryptoBox.IsChecked = S.GlintShowCrypto;
         GlintShowCurrencyBox.IsChecked = S.GlintShowCurrency;
         GlintShowDayProgressBox.IsChecked = S.GlintShowDayProgress;
+        var pinned = S.GlintPinned ?? new();
+        GlintPinCpuBox.IsChecked = pinned.Contains("cpu");
+        GlintPinRamBox.IsChecked = pinned.Contains("ram");
+        GlintPinNetBox.IsChecked = pinned.Contains("net");
+        GlintPinWeatherBox.IsChecked = pinned.Contains("weather");
+        GlintPinCryptoBox.IsChecked = pinned.Contains("crypto");
+        GlintPinCurrencyBox.IsChecked = pinned.Contains("currency");
+        GlintPinDayBox.IsChecked = pinned.Contains("day");
         GlintWeatherCityBox.Text = S.GlintWeatherCity ?? "";
         GlintWeatherFBox.IsChecked = S.GlintWeatherFahrenheit;
         OpenPixelLyricsBox.IsChecked = S.OpenPixelLyricsEnabled;
@@ -193,6 +201,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         DockMagnifiedSize.Value = S.DockMagnifiedSize;
         DockAutoHide.IsChecked = S.DockAutoHide;
         DockShowRunningApps.IsChecked = S.DockShowRunningApps;
+        DockShowRecentApps.IsChecked = S.DockShowRecentApps;
         WindowNumberShortcuts.IsChecked = S.WindowNumberShortcuts;
         VirtualDesktopShortcuts.IsChecked = S.VirtualDesktopShortcuts;
 
@@ -342,6 +351,19 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Glint(GlintShowCurrencyBox, v => S.GlintShowCurrency = v);
         Glint(GlintShowDayProgressBox, v => S.GlintShowDayProgress = v);
         Glint(GlintWeatherFBox, v => S.GlintWeatherFahrenheit = v);
+        void GlintPin(ToggleButton box, string id) => Glint(box, v =>
+        {
+            var list = new List<string>(S.GlintPinned ?? new());
+            if (v) { if (!list.Contains(id)) list.Add(id); } else list.RemoveAll(x => x == id);
+            S.GlintPinned = list;
+        });
+        GlintPin(GlintPinCpuBox, "cpu");
+        GlintPin(GlintPinRamBox, "ram");
+        GlintPin(GlintPinNetBox, "net");
+        GlintPin(GlintPinWeatherBox, "weather");
+        GlintPin(GlintPinCryptoBox, "crypto");
+        GlintPin(GlintPinCurrencyBox, "currency");
+        GlintPin(GlintPinDayBox, "day");
         GlintWeatherCityBox.LostFocus += (_, _) => { if (_loading) return; S.GlintWeatherCity = GlintWeatherCityBox.Text.Trim(); Changed(); PearUI.MenuBar.GlintMetricsService.NotifyGlintSettingsChanged(); };
         Bool(OpenPixelLyricsBox, v => S.OpenPixelLyricsEnabled = v);
         Bool(OpenPixelAlbumBackdropBox, v => S.OpenPixelAlbumBackdrop = v);
@@ -392,6 +414,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(DockMagnification, v => S.DockMagnification = v);
         Bool(DockAutoHide, v => S.DockAutoHide = v);
         Bool(DockShowRunningApps, v => S.DockShowRunningApps = v);
+        Bool(DockShowRecentApps, v => S.DockShowRecentApps = v);
         Bool(WindowNumberShortcuts, v => S.WindowNumberShortcuts = v);
         Bool(VirtualDesktopShortcuts, v => S.VirtualDesktopShortcuts = v);
         Bool(LauncherEnabled, v => S.LauncherEnabled = v);

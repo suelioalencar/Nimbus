@@ -132,6 +132,8 @@ public class AppSettings
     public bool GlintShowCrypto { get; set; } = false;
     public bool GlintShowCurrency { get; set; } = false;
     public bool GlintShowDayProgress { get; set; } = false;
+    /// <summary>Widgets pinned to the menu bar itself (ids: cpu, ram, net, weather, crypto, currency, day). The rest live only in the Widget Center.</summary>
+    public List<string> GlintPinned { get; set; } = new();
     public string GlintWeatherCity { get; set; } = "";
     public bool GlintWeatherFahrenheit { get; set; } = false;
 
@@ -188,6 +190,10 @@ public class AppSettings
     public double DockMagnifiedSize { get; set; } = 80;
     public bool DockAutoHide { get; set; } = true;
     public bool DockShowRunningApps { get; set; } = true;
+    /// <summary>macOS-style recent apps: the last apps you closed stay at the end of the Dock.</summary>
+    public bool DockShowRecentApps { get; set; } = true;
+    public int DockRecentAppsCount { get; set; } = 3;
+    public List<PinnedApp> DockRecentApps { get; set; } = new();
     /// <summary>A Mission Control button in the Dock that opens Windows Task View (Win+Tab). Off until the user adds it.</summary>
     public bool DockShowMissionControl { get; set; }
     public List<PinnedApp> PinnedApps { get; set; }
@@ -305,7 +311,7 @@ public static class SettingsStore
     }
 
     /// <summary>Bump when a default changes in a way that existing settings files must follow (see <see cref="Migrate"/>).</summary>
-    private const int CurrentVersion = 102;
+    private const int CurrentVersion = 103;
 
     /// <summary>
     /// A new default only reaches people who have no settings file yet: everyone upgrading keeps the value an older version saved.
@@ -364,6 +370,12 @@ public static class SettingsStore
             Current.GlintShowRam = true;
             Current.GlintShowNetwork = true;
             Current.GlintShowWeather = true;
+        }
+
+        // v103: widgets live in the Widget Center; nothing is pinned to the menu bar until the user pins it.
+        if (Current.SettingsVersion < 103)
+        {
+            Current.GlintPinned = new();
         }
 
         Current.SettingsVersion = CurrentVersion;

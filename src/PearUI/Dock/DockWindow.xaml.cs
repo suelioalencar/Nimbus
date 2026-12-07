@@ -300,6 +300,37 @@ public partial class DockWindow : OverlayWindow
         return false;
     }
 
+    private Dictionary<string, PinnedApp> _lastExtras = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Remembers unpinned apps that were just closed (macOS "recent apps") and returns the ones to show.</summary>
+    private List<PinnedApp> UpdateRecentApps(List<RunningApp> extras)
+    {
+        var now = new Dictionary<string, PinnedApp>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in extras)
+        {
+            string target = !string.IsNullOrEmpty(a.Aumid) ? @"shell:AppsFolder\" + a.Aumid : a.ExePath;
+            if (string.IsNullOrEmpty(target)) continue;
+            now[target] = new PinnedApp { Name = a.Name, Target = target, ExePath = a.ExePath };
+        }
+        S.DockRecentApps ??= new List<PinnedApp>();
+        bool changed = false;
+        foreach (var (target, app) in _lastExtras)
+        {
+            if (now.ContainsKey(target)) continue;
+            S.DockRecentApps.RemoveAll(r => string.Equals(r.Target, target, StringComparison.OrdinalIgnoreCase));
+            S.DockRecentApps.Insert(0, app);
+            changed = true;
+        }
+        int max = Math.Clamp(S.DockRecentAppsCount, 0, 10);
+        if (S.DockRecentApps.Count > max) { S.DockRecentApps.RemoveRange(max, S.DockRecentApps.Count - max); changed = true; }
+        _lastExtras = now;
+        if (changed) { try { SettingsStore.Save(raiseEvent: false); } catch { } }
+
+        if (!S.DockShowRecentApps) return new List<PinnedApp>();
+        var pinned = new HashSet<string>((S.PinnedApps ?? new()).Select(p => p.Target ?? ""), StringComparer.OrdinalIgnoreCase);
+        return S.DockRecentApps.Where(r => !now.ContainsKey(r.Target) && !pinned.Contains(r.Target)).ToList();
+    }
+
     public void RebuildItems()
     {
         var apps = WindowTracker.Instance.Apps;
@@ -320,11 +351,14 @@ public partial class DockWindow : OverlayWindow
         if (S.DockShowRunningApps)
         {
             var extras = apps.Where(a => !used.Contains(a)).ToList();
-            if (extras.Count > 0)
+            var recents = UpdateRecentApps(extras);
+            if (extras.Count > 0 || recents.Count > 0)
             {
                 list.Add(new Item { Kind = Kind.Separator, Key = "sep:running" });
                 foreach (var a in extras)
                     list.Add(new Item { Kind = Kind.App, Key = "run:" + a.Key, Name = a.Name, Running = a, IconSource = a.IconSource });
+                foreach (var r in recents)
+                    list.Add(new Item { Kind = Kind.App, Key = "recent:" + r.Target, Name = r.Name, LaunchTarget = r.Target, IconSource = r.Target });
             }
         }
 

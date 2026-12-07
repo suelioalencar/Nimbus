@@ -473,16 +473,44 @@
                     <TextBlock Text="GLINTBAR WIDGETS" Style="{StaticResource GroupLabel}"/>
                      <Border Style="{StaticResource Card}">
                          <StackPanel>
-                             <CheckBox x:Name="GlintWidgetsEnabledBox" Content="Show live widgets in the menu bar"/>
+                             <CheckBox x:Name="GlintWidgetsEnabledBox" Content="Enable the Widget Center (widgets button in the menu bar)"/>
                              <StackPanel IsEnabled="{Binding IsChecked, ElementName=GlintWidgetsEnabledBox}">
-                                 <Separator/>
-                                 <CheckBox x:Name="GlintShowCpuBox" Content="CPU load and live chart"/>
-                                 <CheckBox x:Name="GlintShowRamBox" Content="RAM usage and top apps" Margin="0,4,0,0"/>
-                                 <CheckBox x:Name="GlintShowNetworkBox" Content="Network speed (down / up)" Margin="0,4,0,0"/>
-                                 <CheckBox x:Name="GlintShowWeatherBox" Content="Weather (Open-Meteo)" Margin="0,4,0,0"/>
-                                 <CheckBox x:Name="GlintShowCryptoBox" Content="Crypto prices (BTC / ETH / SOL)" Margin="0,4,0,0"/>
-                                 <CheckBox x:Name="GlintShowCurrencyBox" Content="Currency exchange (USD / BRL / EUR)" Margin="0,4,0,0"/>
-                                 <CheckBox x:Name="GlintShowDayProgressBox" Content="Day and year progress" Margin="0,4,0,0"/>
+                                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,6" Text="Every widget switched on shows in the Widget Center. Pin a widget to also keep it in the menu bar (nothing is pinned by default)."/>
+                                 <Grid>
+                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                     <CheckBox x:Name="GlintShowCpuBox" Content="CPU load and live chart"/>
+                                     <CheckBox x:Name="GlintPinCpuBox" Grid.Column="1" Content="Pin to bar" ToolTip="Also show it in the menu bar itself (you can pin it from the Widget Center too)"/>
+                                 </Grid>
+                                 <Grid Margin="0,4,0,0">
+                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                     <CheckBox x:Name="GlintShowRamBox" Content="RAM usage and top apps"/>
+                                     <CheckBox x:Name="GlintPinRamBox" Grid.Column="1" Content="Pin to bar" ToolTip="Also show it in the menu bar itself (you can pin it from the Widget Center too)"/>
+                                 </Grid>
+                                 <Grid Margin="0,4,0,0">
+                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                     <CheckBox x:Name="GlintShowNetworkBox" Content="Network speed (down / up)"/>
+                                     <CheckBox x:Name="GlintPinNetBox" Grid.Column="1" Content="Pin to bar" ToolTip="Also show it in the menu bar itself (you can pin it from the Widget Center too)"/>
+                                 </Grid>
+                                 <Grid Margin="0,4,0,0">
+                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                     <CheckBox x:Name="GlintShowWeatherBox" Content="Weather (Open-Meteo)"/>
+                                     <CheckBox x:Name="GlintPinWeatherBox" Grid.Column="1" Content="Pin to bar" ToolTip="Also show it in the menu bar itself (you can pin it from the Widget Center too)"/>
+                                 </Grid>
+                                 <Grid Margin="0,4,0,0">
+                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                     <CheckBox x:Name="GlintShowCryptoBox" Content="Crypto prices (BTC / ETH / SOL)"/>
+                                     <CheckBox x:Name="GlintPinCryptoBox" Grid.Column="1" Content="Pin to bar" ToolTip="Also show it in the menu bar itself (you can pin it from the Widget Center too)"/>
+                                 </Grid>
+                                 <Grid Margin="0,4,0,0">
+                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                     <CheckBox x:Name="GlintShowCurrencyBox" Content="Currency exchange (USD / BRL / EUR)"/>
+                                     <CheckBox x:Name="GlintPinCurrencyBox" Grid.Column="1" Content="Pin to bar" ToolTip="Also show it in the menu bar itself (you can pin it from the Widget Center too)"/>
+                                 </Grid>
+                                 <Grid Margin="0,4,0,0">
+                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                     <CheckBox x:Name="GlintShowDayProgressBox" Content="Day and year progress"/>
+                                     <CheckBox x:Name="GlintPinDayBox" Grid.Column="1" Content="Pin to bar" ToolTip="Also show it in the menu bar itself (you can pin it from the Widget Center too)"/>
+                                 </Grid>
                                  <Separator/>
                                  <Grid Style="{StaticResource Row}">
                                      <Grid.ColumnDefinitions>
@@ -620,6 +648,7 @@
                             <CheckBox x:Name="DockAutoHide" Content="Automatically hide and show the Dock"/>
                             <Separator/>
                             <CheckBox x:Name="DockShowRunningApps" Content="Show running apps that aren't in the Dock"/>
+                            <CheckBox x:Name="DockShowRecentApps" Content="Show recently closed apps at the end of the Dock (like macOS)" Margin="0,4,0,0"/>
                             <Separator/>
                             <CheckBox x:Name="DockShowMissionControl" Content="Show a Mission Control button in the Dock (opens Task View, Win+Tab)"/>
                         </StackPanel>

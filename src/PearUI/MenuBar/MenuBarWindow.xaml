@@ -95,6 +95,16 @@
             <Button x:Name="SearchButton" Style="{StaticResource BarButton}" Click="Search_Click" ToolTip="Search (launcher)">
                 <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="14"/>
             </Button>
+            <Button x:Name="WidgetCenterButton" Style="{StaticResource BarButton}" Visibility="Collapsed" Click="WidgetCenter_Click" ToolTip="Widget Center" Padding="7,0,5,0">
+                <Viewbox Width="14" Height="14">
+                    <Canvas Width="14" Height="14">
+                        <Rectangle Width="5.6" Height="5.6" Canvas.Left="0.6" Canvas.Top="0.6" RadiusX="1.6" RadiusY="1.6" StrokeThickness="1.2" Stroke="{DynamicResource Brush.Text}"/>
+                        <Rectangle Width="5.6" Height="5.6" Canvas.Left="7.8" Canvas.Top="0.6" RadiusX="1.6" RadiusY="1.6" StrokeThickness="1.2" Stroke="{DynamicResource Brush.Text}"/>
+                        <Rectangle Width="5.6" Height="5.6" Canvas.Left="0.6" Canvas.Top="7.8" RadiusX="1.6" RadiusY="1.6" StrokeThickness="1.2" Stroke="{DynamicResource Brush.Text}"/>
+                        <Rectangle Width="5.6" Height="5.6" Canvas.Left="7.8" Canvas.Top="7.8" RadiusX="1.6" RadiusY="1.6" Fill="{DynamicResource Brush.Text}"/>
+                    </Canvas>
+                </Viewbox>
+            </Button>
             <Button x:Name="ControlCenterButton" Style="{StaticResource BarButton}" Click="ControlCenter_Click" ToolTip="Control Center" Padding="8,0,3,0">
                 <Viewbox Width="15" Height="13">
                     <Canvas Width="16" Height="14">
@@ -118,5 +128,8 @@
         <!-- hairline at the bottom edge -->
         <Border Grid.ColumnSpan="2" VerticalAlignment="Bottom" Height="1" Background="{DynamicResource Brush.Separator}"
                 Opacity="0.6" IsHitTestVisible="False"/>
+
+        <!-- ============ The Dynamic Island: a notch in the middle of the bar (primary display only; added in code, see MenuBarWindow.Island.cs) ============ -->
+        <Border x:Name="IslandHost" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
     </Grid>
 </shell:OverlayWindow>

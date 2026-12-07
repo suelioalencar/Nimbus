@@ -26,6 +26,44 @@ public sealed class GlintMetricsService
     public static event Action GlintSettingsChanged;
     public static void NotifyGlintSettingsChanged() => GlintSettingsChanged?.Invoke();
 
+    /// <summary>Widget ids, in the order the Widget Center lists them.</summary>
+    public static readonly string[] WidgetIds = { "cpu", "ram", "net", "weather", "crypto", "currency", "day" };
+
+    /// <summary>The widget is switched on in Settings (so it shows up in the Widget Center) and the widget feature is on.</summary>
+    public static bool IsAvailable(string id)
+    {
+        var s = SettingsStore.Current;
+        if (!s.GlintWidgetsEnabled) return false;
+        return id switch
+        {
+            "cpu" => s.GlintShowCpu,
+            "ram" => s.GlintShowRam,
+            "net" => s.GlintShowNetwork,
+            "weather" => s.GlintShowWeather,
+            "crypto" => s.GlintShowCrypto,
+            "currency" => s.GlintShowCurrency,
+            "day" => s.GlintShowDayProgress,
+            _ => false,
+        };
+    }
+
+    public static bool IsPinned(string id) => SettingsStore.Current.GlintPinned?.Contains(id) == true;
+
+    /// <summary>Shown in the menu bar itself: available and pinned.</summary>
+    public static bool IsOnBar(string id) => IsAvailable(id) && IsPinned(id);
+
+    /// <summary>Pins or unpins a widget, saves, and refreshes every bar at once.</summary>
+    public static void SetPinned(string id, bool pinned)
+    {
+        var s = SettingsStore.Current;
+        var list = new List<string>(s.GlintPinned ?? new());
+        if (pinned) { if (!list.Contains(id)) list.Add(id); }
+        else list.RemoveAll(x => x == id);
+        s.GlintPinned = list;
+        SettingsStore.Save(raiseEvent: false);
+        NotifyGlintSettingsChanged();
+    }
+
     public event Action TelemetryUpdated;
     public event Action WeatherUpdated;
     public event Action CryptoUpdated;
@@ -1221,14 +1259,15 @@ public partial class MenuBarWindow
     {
         if (!_glintInitialized) return;
 
-        bool on = S.GlintWidgetsEnabled;
-        bool cpu = on && S.GlintShowCpu;
-        bool ram = on && S.GlintShowRam;
-        bool net = on && S.GlintShowNetwork;
-        bool weather = on && S.GlintShowWeather;
-        bool crypto = on && S.GlintShowCrypto;
-        bool currency = on && S.GlintShowCurrency;
-        bool day = on && S.GlintShowDayProgress;
+        // Only widgets pinned from the Widget Center live in the bar; the rest stay in the Widget Center.
+        bool cpu = GlintMetricsService.IsOnBar("cpu");
+        bool ram = GlintMetricsService.IsOnBar("ram");
+        bool net = GlintMetricsService.IsOnBar("net");
+        bool weather = GlintMetricsService.IsOnBar("weather");
+        bool crypto = GlintMetricsService.IsOnBar("crypto");
+        bool currency = GlintMetricsService.IsOnBar("currency");
+        bool day = GlintMetricsService.IsOnBar("day");
+        WidgetCenterButton.Visibility = S.GlintWidgetsEnabled ? Visibility.Visible : Visibility.Collapsed;
 
         _glintCpuItem.Button.Visibility = cpu ? Visibility.Visible : Visibility.Collapsed;
         _glintRamItem.Button.Visibility = ram ? Visibility.Visible : Visibility.Collapsed;
@@ -1271,14 +1310,9 @@ public partial class MenuBarWindow
 
     private void TickGlintFast()
     {
-        if (!S.GlintWidgetsEnabled)
-        {
-            _glintFastTimer?.Stop();
-            return;
-        }
-        bool cpu = S.GlintShowCpu;
-        bool ram = S.GlintShowRam;
-        bool net = S.GlintShowNetwork;
+        bool cpu = GlintMetricsService.IsOnBar("cpu");
+        bool ram = GlintMetricsService.IsOnBar("ram");
+        bool net = GlintMetricsService.IsOnBar("net");
         if (!cpu && !ram && !net)
         {
             _glintFastTimer?.Stop();
@@ -1289,15 +1323,19 @@ public partial class MenuBarWindow
 
     private void TickGlintApis()
     {
-        if (!S.GlintWidgetsEnabled)
+        bool weather = GlintMetricsService.IsOnBar("weather");
+        bool crypto = GlintMetricsService.IsOnBar("crypto");
+        bool currency = GlintMetricsService.IsOnBar("currency");
+        bool day = GlintMetricsService.IsOnBar("day");
+        if (!weather && !crypto && !currency && !day)
         {
             _glintApiTimer?.Stop();
             return;
         }
-        if (S.GlintShowWeather) GlintMetricsService.Instance.EnsureWeatherIfDue();
-        if (S.GlintShowCrypto) GlintMetricsService.Instance.EnsureCryptoIfDue();
-        if (S.GlintShowCurrency) GlintMetricsService.Instance.EnsureCurrencyIfDue();
-        if (S.GlintShowDayProgress) RenderGlintDayTile();
+        if (weather) GlintMetricsService.Instance.EnsureWeatherIfDue();
+        if (crypto) GlintMetricsService.Instance.EnsureCryptoIfDue();
+        if (currency) GlintMetricsService.Instance.EnsureCurrencyIfDue();
+        if (day) RenderGlintDayTile();
     }
 
     private void OnGlintSettingsChanged() =>
@@ -1317,10 +1355,10 @@ public partial class MenuBarWindow
 
     private void RenderGlintFastTiles()
     {
-        if (!_glintInitialized || !S.GlintWidgetsEnabled) return;
+        if (!_glintInitialized) return;
         var svc = GlintMetricsService.Instance;
 
-        if (S.GlintShowCpu)
+        if (GlintMetricsService.IsOnBar("cpu"))
         {
             double cpu = svc.CpuPercent;
             _glintCpuDot.Background = GlintUi.Brush(GlintUi.CpuStatusHex(cpu));
@@ -1328,7 +1366,7 @@ public partial class MenuBarWindow
             _glintCpuItem.Button.ToolTip = $"CPU {cpu:0.0}% · {svc.LogicalCores} logical cores · Uptime {GlintUi.FormatUptime(svc.Uptime)}";
         }
 
-        if (S.GlintShowRam)
+        if (GlintMetricsService.IsOnBar("ram"))
         {
             double ram = svc.RamPercent;
             _glintRamDot.Background = GlintUi.Brush(GlintUi.RamStatusHex(ram));
@@ -1336,7 +1374,7 @@ public partial class MenuBarWindow
             _glintRamItem.Button.ToolTip = $"RAM {svc.RamUsedGb:0.0} / {svc.RamTotalGb:0.0} GB ({Math.Round(ram):0}%)";
         }
 
-        if (S.GlintShowNetwork)
+        if (GlintMetricsService.IsOnBar("net"))
         {
             string d = GlintUi.FormatCompactRate(svc.DownBytesPerSec);
             string u = GlintUi.FormatCompactRate(svc.UpBytesPerSec);
@@ -1347,7 +1385,7 @@ public partial class MenuBarWindow
 
     private void RenderGlintWeatherTile()
     {
-        if (!_glintInitialized || !S.GlintWidgetsEnabled || !S.GlintShowWeather) return;
+        if (!_glintInitialized || !GlintMetricsService.IsOnBar("weather")) return;
         var w = GlintMetricsService.Instance.GetWeatherSnapshot();
         if (w == null)
         {
@@ -1365,7 +1403,7 @@ public partial class MenuBarWindow
 
     private void RenderGlintCryptoTile()
     {
-        if (!_glintInitialized || !S.GlintWidgetsEnabled || !S.GlintShowCrypto) return;
+        if (!_glintInitialized || !GlintMetricsService.IsOnBar("crypto")) return;
         var snap = GlintMetricsService.Instance.GetCryptoSnapshot();
         var btc = snap?.Assets?.FirstOrDefault(a => a.Code == "BTC");
         if (btc == null)
@@ -1385,7 +1423,7 @@ public partial class MenuBarWindow
 
     private void RenderGlintCurrencyTile()
     {
-        if (!_glintInitialized || !S.GlintWidgetsEnabled || !S.GlintShowCurrency) return;
+        if (!_glintInitialized || !GlintMetricsService.IsOnBar("currency")) return;
         var snap = GlintMetricsService.Instance.GetCurrencySnapshot();
         if (snap?.RatesFromUsd != null && snap.RatesFromUsd.TryGetValue("BRL", out double brl))
         {
@@ -1403,7 +1441,7 @@ public partial class MenuBarWindow
 
     private void RenderGlintDayTile()
     {
-        if (!_glintInitialized || !S.GlintWidgetsEnabled || !S.GlintShowDayProgress) return;
+        if (!_glintInitialized || !GlintMetricsService.IsOnBar("day")) return;
         var dp = GlintMetricsService.GetDayProgress();
         _glintDayText.Text = $"Dia {Math.Round(dp.DayPercent):0}%";
         _glintDayFill.Width = Math.Clamp(24.0 * dp.DayPercent / 100.0, 2, 24);

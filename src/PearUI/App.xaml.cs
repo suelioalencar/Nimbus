@@ -45,7 +45,6 @@ public partial class App : Application
     private WindowControls.WindowHookInjector _hookInjector;
     private int _allAppsHotkeyId;
     private int _radialHotkeyId, _colorPickerHotkeyId, _wallpaperHotkeyId;
-    private OpenPixel.DynamicIslandWindow _island;
     private bool _glassApplied;
 
     private AppSettings _applied;
@@ -431,19 +430,9 @@ public partial class App : Application
                 }
             }
 
-            // The real OpenPixel Dynamic Island (top-centre pill) and its wellness reminders.
-            bool wantIsland = s.DynamicIslandEnabled && s.OpenPixelHubEnabled;
-            if (wantIsland && _island == null)
-            {
-                _island = new OpenPixel.DynamicIslandWindow();
-                _island.Closed += (_, _) => _island = null;
-                _island.Show();
-            }
-            else if (!wantIsland && _island != null)
-            {
-                var i = _island; _island = null;
-                i.Close();
-            }
+            // The OpenPixel Dynamic Island is part of the primary display's menu bar (it appears or goes away with the setting); its
+            // wellness reminders are started here.
+            foreach (var bar in _menuBars) bar.RefreshIsland();
             if (s.DynamicIslandEnabled && s.WellnessRemindersEnabled) OpenPixel.WellnessReminderService.Instance.Start();
             else OpenPixel.WellnessReminderService.Instance.Stop();
         });
@@ -790,7 +779,6 @@ public partial class App : Application
         try { _captionHider?.Dispose(); } catch { } // gives every app its Windows buttons back
         try { OpenPixel.EasySnapService.Instance.Dispose(); } catch { }
         try { OpenPixel.WellnessReminderService.Instance.Stop(); } catch { }
-        try { _island?.Close(); _island = null; } catch { }
         try
         {
             if (_radialHotkeyId != 0) { _hotkeys?.Unregister(_radialHotkeyId); _radialHotkeyId = 0; }
