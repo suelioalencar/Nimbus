@@ -176,7 +176,9 @@ public sealed class IslandExpandedWindow : OverlayWindow
 
         _shape = new Border
         {
-            Background = IslandUi.ObsidianFill,
+            Background = IslandUi.BarColourFill,   // the bar's colour, opaque enough to read over the desktop
+            BorderBrush = IslandUi.RimBrush,
+            BorderThickness = new Thickness(1.2),
             CornerRadius = new CornerRadius(13),
             ClipToBounds = true,
             HorizontalAlignment = HorizontalAlignment.Center,

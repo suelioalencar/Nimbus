@@ -403,7 +403,9 @@ public sealed class DynamicIslandView : UserControl
             MinWidth = CompactMinWidth,
             MaxWidth = CompactMaxWidth,
             CornerRadius = new CornerRadius(12),
-            Background = ObsidianFill,
+            Background = Brushes.Transparent,   // the bar's own colour shows through; only the rim marks the island
+            BorderBrush = IslandUi.RimBrush,
+            BorderThickness = new Thickness(1.2),
             AllowDrop = true,
             Cursor = Cursors.Hand,
             SnapsToDevicePixels = true,
@@ -610,7 +612,8 @@ public sealed class DynamicIslandView : UserControl
 
     private void SetDragVisuals(bool dragging)
     {
-        _pill.Background = dragging ? DragFill : ObsidianFill;
+        _pill.Background = dragging ? DragFill : Brushes.Transparent;
+        _pill.BorderBrush = dragging ? IslandUi.DragRim : IslandUi.RimBrush;
         _dragHint.Visibility = dragging ? Visibility.Visible : Visibility.Collapsed;
         _compactHost.Visibility = dragging ? Visibility.Collapsed : Visibility.Visible;
         if (dragging) _albumWash.Visibility = Visibility.Collapsed;

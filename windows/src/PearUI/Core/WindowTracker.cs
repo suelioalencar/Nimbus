@@ -523,6 +523,7 @@ public sealed class WindowTracker : IDisposable
         if (pid == _ownPid) return IntPtr.Zero;
         string cls = Win32.GetClass(fg);
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd") return IntPtr.Zero;
+        if (FullScreenGuard.IsCaptureOverlay(fg)) return IntPtr.Zero;   // a screenshot tool picking a region
         // A game in front counts as full screen whatever its window size is right now: it resizes several times on the way into full screen,
         // and anything of ours left on top at that moment makes it minimise itself.
         if (!Win32.IsIconic(fg) && GameDetector.IsGameProcess(fg)) return fg;

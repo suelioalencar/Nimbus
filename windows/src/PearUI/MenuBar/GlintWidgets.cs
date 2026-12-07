@@ -27,7 +27,7 @@ public sealed class GlintMetricsService
     public static void NotifyGlintSettingsChanged() => GlintSettingsChanged?.Invoke();
 
     /// <summary>Widget ids, in the order the Widget Center lists them.</summary>
-    public static readonly string[] WidgetIds = { "cpu", "ram", "net", "weather", "crypto", "currency", "day" };
+    public static readonly string[] WidgetIds = { "cpu", "ram", "net", "weather", "crypto", "currency", "day", "ai" };
 
     /// <summary>The widget is switched on in Settings (so it shows up in the Widget Center) and the widget feature is on.</summary>
     public static bool IsAvailable(string id)
@@ -43,6 +43,7 @@ public sealed class GlintMetricsService
             "crypto" => s.GlintShowCrypto,
             "currency" => s.GlintShowCurrency,
             "day" => s.GlintShowDayProgress,
+            "ai" => s.GlintShowAi,
             _ => false,
         };
     }
@@ -1134,10 +1135,11 @@ public partial class MenuBarWindow
     private const string GlintCryptoKey = "glint:crypto";
     private const string GlintCurrencyKey = "glint:currency";
     private const string GlintDayKey = "glint:day";
+    private const string GlintAiKey = "glint:ai";
 
-    private StatusItem _glintCpuItem, _glintRamItem, _glintNetItem, _glintWeatherItem, _glintCryptoItem, _glintCurrencyItem, _glintDayItem;
+    private StatusItem _glintCpuItem, _glintRamItem, _glintNetItem, _glintWeatherItem, _glintCryptoItem, _glintCurrencyItem, _glintDayItem, _glintAiItem;
     private Border _glintCpuDot, _glintRamDot, _glintDayFill;
-    private TextBlock _glintCpuText, _glintRamText, _glintNetText, _glintWeatherIcon, _glintWeatherText, _glintCryptoText, _glintCryptoPct, _glintCurrencyText, _glintDayText;
+    private TextBlock _glintCpuText, _glintRamText, _glintNetText, _glintWeatherIcon, _glintWeatherText, _glintCryptoText, _glintCryptoPct, _glintCurrencyText, _glintDayText, _glintAiText;
 
     private DispatcherTimer _glintFastTimer;
     private DispatcherTimer _glintApiTimer;
@@ -1215,6 +1217,12 @@ public partial class MenuBarWindow
             HorizontalStack(_glintDayText, dayTrack),
             btn => ToggleBarPopup(btn, () => new GlintDayProgressPopup()));
 
+        // 8. AI usage limits tile
+        _glintAiText = GlintUi.TabularText("IA --", 11.5);
+        _glintAiItem = RegisterGlintItem(GlintAiKey, "GlintBar: Limites de IA", "",
+            _glintAiText,
+            btn => ToggleBarPopup(btn, () => new GlintAiPopup()));
+
         _glintFastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _glintFastTimer.Tick += (_, _) => TickGlintFast();
 
@@ -1276,6 +1284,10 @@ public partial class MenuBarWindow
         _glintCryptoItem.Button.Visibility = crypto ? Visibility.Visible : Visibility.Collapsed;
         _glintCurrencyItem.Button.Visibility = currency ? Visibility.Visible : Visibility.Collapsed;
         _glintDayItem.Button.Visibility = day ? Visibility.Visible : Visibility.Collapsed;
+        bool ai = GlintMetricsService.IsOnBar("ai");
+        _glintAiItem.Button.Visibility = ai ? Visibility.Visible : Visibility.Collapsed;
+        SyncGlintAiSubscription(ai);
+        if (ai) RenderGlintAiTile();
 
         bool needFast = cpu || ram || net;
         if (needFast)
@@ -1336,6 +1348,36 @@ public partial class MenuBarWindow
         if (crypto) GlintMetricsService.Instance.EnsureCryptoIfDue();
         if (currency) GlintMetricsService.Instance.EnsureCurrencyIfDue();
         if (day) RenderGlintDayTile();
+    }
+
+    private bool _glintAiSubscribed;
+
+    /// <summary>The AI usage poll only runs while the tile is on the bar.</summary>
+    private void SyncGlintAiSubscription(bool wanted)
+    {
+        if (wanted == _glintAiSubscribed) return;
+        _glintAiSubscribed = wanted;
+        if (wanted) AiUsageService.Updated += OnGlintAiUpdated;
+        else AiUsageService.Updated -= OnGlintAiUpdated;
+    }
+
+    private void OnGlintAiUpdated() => RenderGlintAiTile();
+
+    private void RenderGlintAiTile()
+    {
+        if (!_glintInitialized || !GlintMetricsService.IsOnBar("ai")) return;
+        var parts = new List<string>();
+        var tip = new List<string>();
+        foreach (var (letter, st) in new[] { ("C", AiUsageService.ClaudeState), ("X", AiUsageService.CodexState) })
+        {
+            var hi = st.Highest;
+            if (hi != null) parts.Add($"{letter} {Math.Round(hi.Percent):0}%");
+            tip.Add(hi != null
+                ? $"{st.Provider}: {Math.Round(hi.Percent):0}% ({hi.Label}) · renova em {AiUsageService.FormatRemaining(hi.ResetsAt)}"
+                : $"{st.Provider}: {(string.IsNullOrEmpty(st.Message) ? "--" : st.Message)}");
+        }
+        _glintAiText.Text = parts.Count > 0 ? string.Join(" · ", parts) : "IA --";
+        _glintAiItem.Button.ToolTip = "Limites de IA\n" + string.Join("\n", tip);
     }
 
     private void OnGlintSettingsChanged() =>

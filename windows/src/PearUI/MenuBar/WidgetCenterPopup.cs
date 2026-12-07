@@ -28,6 +28,7 @@ public sealed class WidgetCenterPopup : BarPopup
         new("crypto", "Crypto", "", () => new GlintCryptoPopup()),
         new("currency", "Currency", "", () => new GlintCurrencyPopup()),
         new("day", "Day progress", "", () => new GlintDayProgressPopup()),
+        new("ai", "Limites de IA", "", () => new GlintAiPopup()),
     };
 
     private sealed class Tile
@@ -37,6 +38,8 @@ public sealed class WidgetCenterPopup : BarPopup
         public TextBlock Glyph, Value, Sub, Pin;
         public GlintAreaChart Chart;
         public Grid DayBar;
+        public StackPanel AiRows;
+        public string AiSig;
         public Action Update;
     }
 
@@ -58,6 +61,7 @@ public sealed class WidgetCenterPopup : BarPopup
         Closed += (_, _) =>
         {
             _timer.Stop();
+            if (_aiSubscribed) { _aiSubscribed = false; AiUsageService.Updated -= OnAiUpdated; }
             DisposeDetail();
         };
     }
@@ -75,7 +79,11 @@ public sealed class WidgetCenterPopup : BarPopup
         SizeToContent = SizeToContent.Height;   // an expanded widget is taller than the grid of tiles
         Tick(force: true);
         _timer.Start();
+        if (GlintMetricsService.IsAvailable("ai")) { AiUsageService.Updated += OnAiUpdated; _aiSubscribed = true; }
     }
+
+    private bool _aiSubscribed;
+    private void OnAiUpdated() { if (_detailHost == null) foreach (var t in _tiles) if (t.Def.Id == "ai") UpdateTile(t); }
 
     // ---------------------------------------------------------------- overview
 
@@ -113,13 +121,16 @@ public sealed class WidgetCenterPopup : BarPopup
         }
 
         var grid = new UniformGrid { Columns = 2 };
+        Tile wide = null;
         foreach (var d in available)
         {
             var t = MakeTile(d);
             _tiles.Add(t);
-            grid.Children.Add(t.Root);
+            if (d.Id == "ai") wide = t;   // too much to read in half a row: full width, below the grid
+            else grid.Children.Add(t.Root);
         }
         _root.Children.Add(grid);
+        if (wide != null) _root.Children.Add(wide.Root);
     }
 
     private Tile MakeTile(Def d)
@@ -162,6 +173,12 @@ public sealed class WidgetCenterPopup : BarPopup
             case "net":
                 t.Chart = new GlintAreaChart(32, GlintUi.HexGood) { Margin = new Thickness(0, 7, 0, 0) };
                 body.Children.Add(t.Chart);
+                break;
+            case "ai":
+                t.Value.Visibility = Visibility.Collapsed;
+                t.Sub.Visibility = Visibility.Collapsed;
+                t.AiRows = new StackPanel { Margin = new Thickness(0, 7, 0, 0) };
+                body.Children.Add(t.AiRows);
                 break;
             case "day":
                 t.DayBar = new Grid { Height = 4, Margin = new Thickness(0, 10, 0, 4) };
@@ -294,6 +311,16 @@ public sealed class WidgetCenterPopup : BarPopup
                     t.Sub.Text = snap.RatesFromUsd.TryGetValue("EUR", out double eur) && eur > 0 ? $"1 USD · €{eur:0.00}" : "1 USD";
                 }
                 else { t.Value.Text = "R$--"; t.Sub.Text = Loc.T("Loading…"); }
+                break;
+            }
+            case "ai":
+            {
+                var sig = GlintAiUi.Signature();
+                if (sig == t.AiSig) break;
+                t.AiSig = sig;
+                GlintAiUi.Fill(t.AiRows);
+                var worst = AiUsageService.States.Select(x => x.Highest).Where(x => x != null).MaxBy(x => x.Percent);
+                t.Glyph.Foreground = worst != null ? GlintUi.Brush(GlintAiUi.StatusHex(worst.Percent)) : (Brush)FindResource("Brush.Text");
                 break;
             }
             case "day":

@@ -979,5 +979,15 @@ internal static class LocPtBr
         ["System Stats"] = "Estatísticas do sistema",
         ["{0} widget size"] = "Tamanho do widget {0}",
         ["Show or hide widgets"] = "Mostrar ou ocultar widgets",
+        ["Show less"] = "Mostrar menos",
+        ["Clear all from {0}"] = "Limpar tudo de {0}",
+        ["No notifications"] = "Sem notificações",
+        ["Silence banners from apps"] = "Silenciar os avisos dos apps",
+        ["1 older notification"] = "1 notificação mais antiga",
+        ["{0} older notifications"] = "{0} notificações mais antigas",
+        ["1 notification more"] = "1 notificação a mais",
+        ["{0} notifications more"] = "{0} notificações a mais",
+        ["Yesterday, {0}"] = "Ontem, {0}",
+        ["{0} days ago"] = "{0} dias atrás",
     };
 }

@@ -170,6 +170,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         GlintShowCryptoBox.IsChecked = S.GlintShowCrypto;
         GlintShowCurrencyBox.IsChecked = S.GlintShowCurrency;
         GlintShowDayProgressBox.IsChecked = S.GlintShowDayProgress;
+        GlintShowAiBox.IsChecked = S.GlintShowAi;
         var pinned = S.GlintPinned ?? new();
         GlintPinCpuBox.IsChecked = pinned.Contains("cpu");
         GlintPinRamBox.IsChecked = pinned.Contains("ram");
@@ -178,6 +179,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         GlintPinCryptoBox.IsChecked = pinned.Contains("crypto");
         GlintPinCurrencyBox.IsChecked = pinned.Contains("currency");
         GlintPinDayBox.IsChecked = pinned.Contains("day");
+        GlintPinAiBox.IsChecked = pinned.Contains("ai");
         GlintWeatherCityBox.Text = S.GlintWeatherCity ?? "";
         GlintWeatherFBox.IsChecked = S.GlintWeatherFahrenheit;
         OpenPixelLyricsBox.IsChecked = S.OpenPixelLyricsEnabled;
@@ -425,6 +427,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Glint(GlintShowCryptoBox, v => S.GlintShowCrypto = v);
         Glint(GlintShowCurrencyBox, v => S.GlintShowCurrency = v);
         Glint(GlintShowDayProgressBox, v => S.GlintShowDayProgress = v);
+        Glint(GlintShowAiBox, v => S.GlintShowAi = v);
         Glint(GlintWeatherFBox, v => S.GlintWeatherFahrenheit = v);
         void GlintPin(ToggleButton box, string id) => Glint(box, v =>
         {
@@ -439,6 +442,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         GlintPin(GlintPinCryptoBox, "crypto");
         GlintPin(GlintPinCurrencyBox, "currency");
         GlintPin(GlintPinDayBox, "day");
+        GlintPin(GlintPinAiBox, "ai");
         GlintWeatherCityBox.LostFocus += (_, _) => { if (_loading) return; S.GlintWeatherCity = GlintWeatherCityBox.Text.Trim(); Changed(); PearUI.MenuBar.GlintMetricsService.NotifyGlintSettingsChanged(); };
         Bool(OpenPixelLyricsBox, v => S.OpenPixelLyricsEnabled = v);
         Bool(OpenPixelAlbumBackdropBox, v => S.OpenPixelAlbumBackdrop = v);

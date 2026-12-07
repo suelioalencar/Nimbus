@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using PearUI.Native;
 
@@ -16,11 +17,42 @@ public static class FullScreenGuard
     // QUERY_USER_NOTIFICATION_STATE
     private const int QUNS_BUSY = 2, QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4;
 
+    private static readonly HashSet<string> CaptureTools = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "snowair-lite", "snowair", "ScreenClippingHost", "SnippingTool", "ShareX", "Greenshot", "Lightshot", "Flameshot", "PowerToys.MeasureToolUI", "PowerToys.ColorPickerUI",
+    };
+    private static readonly Dictionary<uint, bool> _captureByPid = new();
+
+    /// <summary>
+    /// A screenshot tool's selection overlay covers the whole screen but is not a full-screen app: treating it as one hid the bar and
+    /// the Dock while you picked a region, which looked like PearUI closing and starting again.
+    /// </summary>
+    public static bool IsCaptureOverlay(IntPtr hwnd)
+    {
+        try
+        {
+            Win32.GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid == 0) return false;
+            lock (_captureByPid)
+            {
+                if (_captureByPid.TryGetValue(pid, out bool known)) return known;
+                bool isTool;
+                try { isTool = CaptureTools.Contains(System.Diagnostics.Process.GetProcessById((int)pid).ProcessName); }
+                catch { isTool = false; }
+                if (_captureByPid.Count > 512) _captureByPid.Clear();
+                _captureByPid[pid] = isTool;
+                return isTool;
+            }
+        }
+        catch { return false; }
+    }
+
     /// <summary>Does this particular window cover its whole display without a title bar (F11 browser, game, video)?</summary>
     public static bool IsFullScreenWindow(IntPtr hwnd)
     {
         try
         {
+            if (IsCaptureOverlay(hwnd)) return false;
             // The desktop and the taskbar cover the whole display without a title bar too, but they are not a full-screen app. Counting the
             // desktop as one hid the Stage Manager strip, banners and other surfaces whenever it was the window in front (after Win+D).
             if (hwnd == Win32.GetShellWindow()) return false;
@@ -45,6 +77,7 @@ public static class FullScreenGuard
         {
             IntPtr fg = Win32.GetForegroundWindow();
             if (fg == IntPtr.Zero || fg == Win32.GetShellWindow()) return false;
+            if (IsCaptureOverlay(fg)) return false;
 
             // PearUI's own screens (All Apps, the welcome tour…) are not "full-screen apps".
             Win32.GetWindowThreadProcessId(fg, out uint pid);
