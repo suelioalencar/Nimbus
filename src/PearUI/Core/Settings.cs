@@ -197,7 +197,7 @@ public class AppSettings
     public bool DockAutoHide { get; set; } = true;
     public bool DockShowRunningApps { get; set; } = true;
     /// <summary>macOS-style recent apps: the last apps you closed stay at the end of the Dock.</summary>
-    public bool DockShowRecentApps { get; set; } = true;
+    public bool DockShowRecentApps { get; set; } = false;
     /// <summary>Each open window is its own live thumbnail tile in the Dock (macOS-style), after the pinned apps.</summary>
     public bool DockWindowThumbnails { get; set; } = true;
     public int DockRecentAppsCount { get; set; } = 3;
@@ -319,7 +319,7 @@ public static class SettingsStore
     }
 
     /// <summary>Bump when a default changes in a way that existing settings files must follow (see <see cref="Migrate"/>).</summary>
-    private const int CurrentVersion = 106;
+    private const int CurrentVersion = 107;
 
     /// <summary>
     /// A new default only reaches people who have no settings file yet: everyone upgrading keeps the value an older version saved.
@@ -395,6 +395,9 @@ public static class SettingsStore
         // v106: the clipboard history keeps copied images too.
         if (Current.SettingsVersion < 106)
             Current.ClipboardImages = true;
+        // v107: the Dock only shows pinned and running apps; recently closed ones no longer linger at its end.
+        if (Current.SettingsVersion < 107)
+            Current.DockShowRecentApps = false;
         Current.SettingsVersion = CurrentVersion;
         Save(raiseEvent: false);
     }
