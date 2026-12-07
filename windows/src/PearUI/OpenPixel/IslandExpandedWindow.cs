@@ -72,7 +72,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
     public const double ExpH = 196;
     private const double SlackX = 30;
     private const double SlackY = 26;
-    private const double ExpRadius = 32;
+    private const double ExpRadius = 14;
     private const double LeaveDelaySec = 1.0;
 
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
@@ -276,7 +276,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
         _body.RowDefinitions[0].Height = new GridLength(Math.Max(22, _notchH));
         _shape.Width = _notchW;
         _shape.Height = _notchH;
-        BottomRadius = _notchH / 2;
+        BottomRadius = DynamicIslandView.PillRadius;
 
         double winW = ExpW + 2 * SlackX + 40;
         double winH = ExpH + SlackY + 30;
@@ -323,7 +323,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
         var smooth = new CubicEase { EasingMode = EasingMode.EaseOut };
         _shape.BeginAnimation(WidthProperty, new DoubleAnimation(_notchW, ExpW, TimeSpan.FromMilliseconds(340)) { EasingFunction = smooth });
         _shape.BeginAnimation(HeightProperty, new DoubleAnimation(_notchH, ExpH, TimeSpan.FromMilliseconds(380)) { EasingFunction = back });
-        BeginAnimation(BottomRadiusProperty, new DoubleAnimation(_notchH / 2, ExpRadius, TimeSpan.FromMilliseconds(340)) { EasingFunction = smooth });
+        BeginAnimation(BottomRadiusProperty, new DoubleAnimation(DynamicIslandView.PillRadius, ExpRadius, TimeSpan.FromMilliseconds(340)) { EasingFunction = smooth });
         _body.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { BeginTime = TimeSpan.FromMilliseconds(130) });
     }
 
@@ -344,7 +344,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
         };
         _shape.BeginAnimation(WidthProperty, wAnim);
         _shape.BeginAnimation(HeightProperty, new DoubleAnimation(_shape.ActualHeight, _notchH, TimeSpan.FromMilliseconds(260)) { BeginTime = TimeSpan.FromMilliseconds(60), EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
-        BeginAnimation(BottomRadiusProperty, new DoubleAnimation(BottomRadius, _notchH / 2, TimeSpan.FromMilliseconds(260)) { BeginTime = TimeSpan.FromMilliseconds(60), EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
+        BeginAnimation(BottomRadiusProperty, new DoubleAnimation(BottomRadius, DynamicIslandView.PillRadius, TimeSpan.FromMilliseconds(260)) { BeginTime = TimeSpan.FromMilliseconds(60), EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
     }
 
     private void ExtendAuto(double sec)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
@@ -60,6 +60,49 @@ public static class MonitorBrightness
     /// <summary>External monitors that answer DDC/CI brightness. Slow (tens of ms per monitor): call off the UI thread.</summary>
     public static List<Display> List()
     {
+        lock (Gate) return ListLocked();
+    }
+
+    // DDC/CI is a slow serial link: overlapping reads and writes make monitors flicker or drop commands, so everything goes through one gate.
+    private static readonly object Gate = new();
+    private static readonly Dictionary<string, (Display d, int pct)> Pending = new();
+    private static bool _worker;
+
+    /// <summary>Last time a value was sent; readers skip refreshing the sliders right after, so a drag isn't fought by stale reads.</summary>
+    public static DateTime LastWriteUtc { get; private set; }
+
+    public static string Key(Display d) => d.HMonitor.ToInt64() + ":" + d.Index;
+
+    /// <summary>Queues a brightness change while dragging: only the newest value per monitor is sent, one command at a time.</summary>
+    public static void SetLatest(Display d, int percent)
+    {
+        lock (Pending)
+        {
+            Pending[Key(d)] = (d, percent);
+            LastWriteUtc = DateTime.UtcNow;
+            if (_worker) return;
+            _worker = true;
+        }
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            while (true)
+            {
+                (Display d, int pct)[] batch;
+                lock (Pending)
+                {
+                    if (Pending.Count == 0) { _worker = false; return; }
+                    batch = new (Display, int)[Pending.Count];
+                    Pending.Values.CopyTo(batch, 0);
+                    Pending.Clear();
+                }
+                foreach (var (dd, pct) in batch) Set(dd, pct);
+                System.Threading.Thread.Sleep(40);
+            }
+        });
+    }
+
+    private static List<Display> ListLocked()
+    {
         var result = new List<Display>();
         foreach (var h in MonitorHandles())
         {
@@ -83,7 +126,7 @@ public static class MonitorBrightness
     {
         percent = Math.Clamp(percent, 0, 100);
         uint value = (uint)Math.Round(d.Min + (d.Max - d.Min) * percent / 100.0);
-        WithPhysical(d.HMonitor, arr =>
+        lock (Gate) WithPhysical(d.HMonitor, arr =>
         {
             if (d.Index < arr.Length) SetMonitorBrightness(arr[d.Index].hPhysicalMonitor, value);
             return true;
