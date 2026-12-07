@@ -156,7 +156,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         RefreshSnowAirSection();
         OpenPixelHubEnabledBox.IsChecked = S.OpenPixelHubEnabled;
         DynamicIslandEnabledBox.IsChecked = S.DynamicIslandEnabled;
-        IslandOnLeftBox.IsChecked = S.IslandOnLeft;
+        IslandOnRightBox.IsChecked = S.IslandOnRight;
         WellnessRemindersBox.IsChecked = S.WellnessRemindersEnabled;
         WellnessWaterSlider.Value = S.WellnessWaterMinutes;
         WellnessPostureSlider.Value = S.WellnessPostureMinutes;
@@ -347,7 +347,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
         };
         Bool(OpenPixelHubEnabledBox, v => S.OpenPixelHubEnabled = v);
         Bool(DynamicIslandEnabledBox, v => S.DynamicIslandEnabled = v);
-        Bool(IslandOnLeftBox, v => S.IslandOnLeft = v);
+        Bool(IslandOnRightBox, v => S.IslandOnRight = v);
         Bool(WellnessRemindersBox, v => S.WellnessRemindersEnabled = v);
         TestWellnessDropBtn.Click += (_, _) => OpenPixel.WellnessReminderService.Instance.TriggerNow("water");
         WellnessWaterSlider.ValueChanged += (_, e) => { if (_loading) return; S.WellnessWaterMinutes = (int)Math.Round(e.NewValue); Changed(); };

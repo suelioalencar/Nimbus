@@ -631,7 +631,7 @@ public sealed class IslandExpandedWindow : OverlayWindow
         Dim_();
         right.Children.Add(list);
         right.Children.Add(Kicker("POSIÇÃO", 8));
-        right.Children.Add(SettingRow("Ilha à esquerda da barra", Switch(() => Cfg.IslandOnLeft, v => Cfg.IslandOnLeft = v)));
+        right.Children.Add(SettingRow("Ilha à direita da barra", Switch(() => Cfg.IslandOnRight, v => Cfg.IslandOnRight = v)));
 
         var cols = new Grid();
         cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

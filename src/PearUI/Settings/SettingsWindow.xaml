@@ -536,7 +536,7 @@
                             <CheckBox x:Name="OpenPixelHubEnabledBox" Content="Enable OpenPixel Hub in the menu bar"/>
                              <Separator/>
                              <CheckBox x:Name="DynamicIslandEnabledBox" Content="Dynamic Island at the top-centre (swipe down or scroll to switch Music / Timer / Wellness / Files; drop files on it)"/>
-                             <CheckBox x:Name="IslandOnLeftBox" Content="Ilha à esquerda da barra (em vez do centro)" Margin="0,6,0,0"/>
+                             <CheckBox x:Name="IslandOnRightBox" Content="Ilha à direita, junto dos ícones da barra" Margin="0,6,0,0"/>
                              <Separator/>
                              <CheckBox x:Name="WellnessRemindersBox" Content="Wellness reminders that drop from the island (water, posture, eyes, stretch)"/>
                              <WrapPanel Margin="0,2,0,8">
