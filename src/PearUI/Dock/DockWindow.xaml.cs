@@ -914,12 +914,19 @@ public partial class DockWindow : OverlayWindow
             double h = s / it.Aspect;
             double itemGap = GapFor(s);
             double iconX = IsRight ? (plateRight - Pad - DotSpace - s) : (plateLeft + Pad + DotSpace);
+            // A window tile has no running dot: it takes that strip and most of the padding too, so it fills the plate's width.
+            double tw = s;
+            if (it.Kind == Kind.Window)
+            {
+                tw = s + DotSpace + Pad - 2;
+                iconX = IsRight ? (plateRight - 2 - tw) : (plateLeft + 2);
+            }
             it.X = iconX;
             it.Top = y;
             var v = it.View;
-            v.Root.Width = s;
+            v.Root.Width = tw;
             v.Root.Height = h;
-            if (it.Kind == Kind.Window) SizeTile(v, s, h);
+            if (it.Kind == Kind.Window) SizeTile(v, tw, h);
 
             double shownY = y;
             bool isDragged = _dragKey != null && _dragKey == it.Key;
