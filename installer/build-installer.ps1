@@ -1,4 +1,4 @@
-# Builds the PearUI installer: dist\PearUI-Setup-<version>.exe
+# Builds the Nimbus installer: dist\Nimbus-Setup-<version>.exe
 #
 # Needs: .NET 10 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup). The GitHub release workflow runs this.
 #
@@ -9,17 +9,17 @@
 #
 # The app is published self-contained (users don't need .NET installed) and ReadyToRun-compiled for a fast start.
 
-param([string]$Version, [switch]$BundleSnowAir)
+param([string]$Version, [switch]$BundleSnowAir, [switch]$SkipSnowAir)
 
 $ErrorActionPreference = 'Stop'
 $root    = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$project = Join-Path $root 'src\PearUI\PearUI.csproj'
+$project = Join-Path $root 'src\Nimbus\Nimbus.csproj'
 $publish = Join-Path $root 'dist\publish'
 
 if (-not $Version) { $Version = (git -C $root describe --tags --abbrev=0 --match 'v*' 2>$null) }
 if (-not $Version) { throw 'No version: pass -Version 1.2.3 or create a git tag such as v1.2.3.' }
 $Version = $Version.TrimStart('v')
-Write-Host "Building PearUI $Version" -ForegroundColor Cyan
+Write-Host "Building Nimbus $Version" -ForegroundColor Cyan
 
 $iscc = @("$env:ProgramFiles\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -31,37 +31,45 @@ if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw 'Building PearHook
 
 Remove-Item $publish -Recurse -Force -ErrorAction SilentlyContinue
 dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true `
-    -p:Version=$Version -p:PearUIVersionLocked=true -p:DebugType=none -p:DebugSymbols=false -o $publish --nologo
+    -p:Version=$Version -p:NimbusVersionLocked=true -p:DebugType=none -p:DebugSymbols=false -o $publish --nologo
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
 
 # The number inside the program must be the one on the release.
-$built = (Get-Item (Join-Path $publish 'PearUI.exe')).VersionInfo.FileVersion
-if (-not $built.StartsWith($Version.Split('-')[0])) { throw "Version mismatch: asked for $Version but PearUI.exe is $built." }
+$built = (Get-Item (Join-Path $publish 'Nimbus.exe')).VersionInfo.FileVersion
+if (-not $built.StartsWith($Version.Split('-')[0])) { throw "Version mismatch: asked for $Version but Nimbus.exe is $built." }
 
-if ($BundleSnowAir) {
+# SnowAir Lite goes inside the installer, to {app}\SnowAir\SnowAir-Lite.exe: one setup installs everything, and Nimbus always uses this copy.
+# (-BundleSnowAir is still accepted; bundling is the default now. -SkipSnowAir builds an installer without it.)
+# The download is kept in dist\snowair-cache, so a build without internet reuses the last one.
+if (-not $SkipSnowAir) {
+    $cacheDir = Join-Path $root 'dist\snowair-cache'
+    $cached   = Join-Path $cacheDir 'SnowAir-Lite.exe'
     try {
         Write-Host 'Downloading latest SnowAir Lite release from CM-idea/SnowAir...' -ForegroundColor Cyan
-        $headers = @{ 'User-Agent' = 'PearUI-Builder'; 'Accept' = 'application/vnd.github+json' }
+        $headers = @{ 'User-Agent' = 'Nimbus-Builder'; 'Accept' = 'application/vnd.github+json' }
         $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/CM-idea/SnowAir/releases/latest' -Headers $headers -TimeoutSec 30
         $asset = $rel.assets | Where-Object { $_.name -match 'SnowAir.*Lite.*\.exe$' } | Select-Object -First 1
         if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -like '*.exe' } | Select-Object -First 1 }
         if ($asset) {
-            $snowDir = Join-Path $publish 'SnowAir'
-            New-Item -ItemType Directory -Force -Path $snowDir | Out-Null
-            $snowExe = Join-Path $snowDir 'SnowAir-Lite.exe'
-            Invoke-WebRequest -Uri $asset.browser_download_url -Headers @{ 'User-Agent' = 'PearUI-Builder' } -OutFile $snowExe -TimeoutSec 120
-            Write-Host "Bundled $($asset.name) ($($rel.tag_name)) into $snowExe" -ForegroundColor Green
+            New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+            Invoke-WebRequest -Uri $asset.browser_download_url -Headers @{ 'User-Agent' = 'Nimbus-Builder' } -OutFile $cached -TimeoutSec 120
+            Write-Host "Downloaded $($asset.name) ($($rel.tag_name))" -ForegroundColor Green
         } else {
-            Write-Warning 'No .exe asset found in latest CM-idea/SnowAir release; skipping SnowAir bundling.'
+            Write-Warning 'No .exe asset found in latest CM-idea/SnowAir release.'
         }
     } catch {
-        Write-Warning "Could not bundle SnowAir Lite (continuing without it): $_"
+        Write-Warning "Could not download SnowAir Lite: $_"
     }
+    if (-not (Test-Path $cached)) { throw 'SnowAir Lite is not available (the download failed and there is no cached copy). Fix the connection, or build without it with -SkipSnowAir.' }
+    $snowDir = Join-Path $publish 'SnowAir'
+    New-Item -ItemType Directory -Force -Path $snowDir | Out-Null
+    Copy-Item $cached (Join-Path $snowDir 'SnowAir-Lite.exe') -Force
+    Write-Host "Bundled SnowAir Lite into $snowDir" -ForegroundColor Green
 }
 
-& $iscc "/DAppVersion=$Version" "/DAppVersionNumeric=$($Version.Split('-')[0])" "/DSourceDir=$publish" (Join-Path $root 'installer\PearUI.iss')
+& $iscc "/DAppVersion=$Version" "/DAppVersionNumeric=$($Version.Split('-')[0])" "/DSourceDir=$publish" (Join-Path $root 'installer\Nimbus.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed.' }
 
-$out = Join-Path $root "dist\PearUI-Setup-$Version.exe"
+$out = Join-Path $root "dist\Nimbus-Setup-$Version.exe"
 Write-Host ''
 Write-Host "Installer: $out ($([math]::Round((Get-Item $out).Length / 1MB, 1)) MB)" -ForegroundColor Green

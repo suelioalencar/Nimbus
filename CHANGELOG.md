@@ -2,6 +2,17 @@
 
 All notable changes to PearUI are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- **PearUI is now Nimbus.** New name, executable (Nimbus.exe), installer (Nimbus-Setup) and install folder (`%LOCALAPPDATA%\Nimbus\app`). Based on PearUI by Guru Swarupa (MIT). The first start copies `%APPDATA%\PearUI` to `%APPDATA%\Nimbus` and moves start-with-Windows over to Nimbus; the installer removes an installed PearUI first.
+- **SnowAir Lite is bundled** (`SnowAir\SnowAir-Lite.exe`) and Nimbus always uses that copy: another SnowAir that is running is closed and SnowAir's own start-up entry is removed.
+- The Screenshot tile in Control Center starts SnowAir's area capture, and the clipboard shortcut (`Win` + `Shift` + `V`) opens SnowAir's clipboard.
+
+### Removed
+- PearUI's own clipboard history (menu bar button, popup and its settings): SnowAir does this better.
+- The OpenPixel colour picker (`Win` + `Shift` + `C`).
+
 ## [1.6.8] - 2026-12-06
 
 ### Added

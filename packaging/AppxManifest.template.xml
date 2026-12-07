@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  PearUI MSIX manifest template. packaging\build-msix.ps1 fills in the {{…}} values and writes AppxManifest.xml into the package.
+  Nimbus MSIX manifest template. packaging\build-msix.ps1 fills in the {{…}} values and writes AppxManifest.xml into the package.
   Identity Name, Publisher and PublisherDisplayName must be copied from Partner Center (Product identity) for the Store build.
 -->
 <Package
@@ -14,7 +14,7 @@
   <Identity Name="{{IDENTITY_NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>PearUI</DisplayName>
+    <DisplayName>Nimbus</DisplayName>
     <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -28,9 +28,9 @@
   </Resources>
 
   <Applications>
-    <Application Id="PearUI" Executable="PearUI.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="Nimbus" Executable="Nimbus.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="PearUI"
+        DisplayName="Nimbus"
         Description="macOS-style menu bar, Dock, search and Control Center for Windows"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -40,17 +40,17 @@
                          Square310x310Logo="Assets\Square310x310Logo.png" />
       </uap:VisualElements>
       <Extensions>
-        <!-- "Start PearUI when I sign in": a packaged app cannot write its own Run/Startup entries, it declares a start-up task instead.
+        <!-- "Start Nimbus when I sign in": a packaged app cannot write its own Run/Startup entries, it declares a start-up task instead.
              StartupManager turns it on and off (Settings → Apps → Startup also lists it). -->
-        <desktop:Extension Category="windows.startupTask" Executable="PearUI.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="PearUIStartup" Enabled="false" DisplayName="PearUI" />
+        <desktop:Extension Category="windows.startupTask" Executable="Nimbus.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="NimbusStartup" Enabled="false" DisplayName="Nimbus" />
         </desktop:Extension>
       </Extensions>
     </Application>
   </Applications>
 
   <Capabilities>
-    <!-- PearUI is a normal Win32/WPF desktop app: it manages other apps' windows, so it needs full trust. -->
+    <!-- Nimbus is a normal Win32/WPF desktop app: it manages other apps' windows, so it needs full trust. -->
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
 </Package>

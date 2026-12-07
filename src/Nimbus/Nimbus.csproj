@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>Nimbus</AssemblyName>
+    <RootNamespace>Nimbus</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The version comes from the newest git tag (v1.2.0 -> 1.2.0), or from -p:Version=… (the release build passes the tag). -->
+    <Version>0.0.0</Version>
+    <!-- Identity shown by Windows (Task Manager → Startup apps, Properties → Details): name, publisher, icon. -->
+    <AssemblyTitle>Nimbus</AssemblyTitle>
+    <Product>Nimbus</Product>
+    <Company>Guru Swarupa</Company>
+    <Authors>Guru Swarupa</Authors>
+    <Copyright>Copyright © Guru Swarupa</Copyright>
+    <Description>A macOS-style menu bar, dock, launcher and control center for Windows.</Description>
+    <ApplicationIcon>Nimbus.ico</ApplicationIcon>
+    <!-- Memory: no background-GC thread and its extra heap, no profile-guided JIT instrumentation, and a GC that
+         releases memory back to Windows sooner. Nimbus is a long-running background process, so footprint matters. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WPF and WinForms both enabled: keep WinForms/GDI types out of the global namespace to avoid ambiguities. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Core\debloat.json" LogicalName="Nimbus.debloat.json" />
+    <EmbeddedResource Include="..\..\.github\apps.json" LogicalName="Nimbus.apps.json" />
+    <Content Include="info.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="info" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The icons new installs start with for All Apps and the Recycle Bin (see MacIcons.BundledDefault). -->
+    <Content Include="Assets\DefaultIcons\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The part of the window buttons that runs inside other apps: build it with native\PearHook\build.ps1 (the installer script does). -->
+    <Content Include="..\..\native\PearHook\out\PearHook64.dll" Link="PearHook64.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             Condition="Exists('..\..\native\PearHook\out\PearHook64.dll')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ical.Net" Version="5.2.4" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="SharpVectors.Wpf" Version="1.8.6" />
+    <PackageReference Include="System.Data.OleDb" Version="10.0.0" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+
+  <!-- Keep the app's version in step with the release tag, so About, Windows' file properties and the installer always agree. -->
+  <Target Name="NimbusVersionFromGitTag" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo" Condition="'$(NimbusVersionLocked)' != 'true'">
+    <Exec Command="git describe --tags --abbrev=0 --match v*" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" WorkingDirectory="$(MSBuildProjectDirectory)">
+      <Output TaskParameter="ConsoleOutput" PropertyName="NimbusGitTag" />
+    </Exec>
+    <PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(NimbusGitTag)', '^v?[0-9]+\.[0-9]+\.[0-9]+'))">
+      <Version>$([System.Text.RegularExpressions.Regex]::Match('$(NimbusGitTag)', '[0-9]+\.[0-9]+\.[0-9]+').Value)</Version>
+    </PropertyGroup>
+  </Target>
+
+</Project>
