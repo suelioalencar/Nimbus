@@ -525,7 +525,13 @@ public partial class DockWindow : OverlayWindow
 
             if (it.Kind == Kind.AllApps) img.Source = AllAppsPicture();
             else if (it.Kind == Kind.MissionControl) img.Source = AllApps.MissionControlIcon.Create();
-            else if (it.Kind == Kind.Window) ReloadTileIcon(it);
+            else if (it.Kind == Kind.Window && !string.IsNullOrEmpty(it.IconSource))
+            {
+                // it.View is not set yet here: load straight into this view's badge and fallback.
+                string tileIcon = AppCatalog.Instance.IconFor(it.IconSource);
+                if (v.Badge != null) LoadIconAsync(v.Badge, tileIcon);
+                if (v.Fallback != null) LoadIconAsync(v.Fallback, tileIcon);
+            }
             else LoadIconAsync(img, AppCatalog.Instance.IconFor(it.IconSource)); // link-style apps (Steam games) have separate icon files
         }
         _views[it.Key] = v;
