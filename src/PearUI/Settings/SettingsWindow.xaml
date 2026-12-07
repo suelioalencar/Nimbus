@@ -1,4 +1,4 @@
-﻿<shell:OverlayWindow x:Class="PearUI.Settings.SettingsWindow"
+<shell:OverlayWindow x:Class="PearUI.Settings.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:PearUI.Shell"
@@ -133,7 +133,7 @@
                             <Separator/>
                             <CheckBox x:Name="StartWithWindows" Content="Start PearUI when you sign in"/>
                             <Separator/>
-                            <CheckBox x:Name="ReplaceStartMenu" Content="Windows key opens All Apps instead of the Start menu"/>
+                            <CheckBox x:Name="ReplaceStartMenu" Content="Windows key opens the search instead of the Start menu"/>
                             <TextBlock Style="{StaticResource Hint}" Text="Win+S opens PearUI search and Win+T opens the Terminal."/>
                             <Separator/>
                             <CheckBox x:Name="MacContextMenuBox" Content="Mac style right-click menu in File Explorer and on the desktop"/>
