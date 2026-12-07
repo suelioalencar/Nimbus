@@ -215,7 +215,7 @@ public sealed class StartMenuBlocker : IDisposable
                     if (!_replaceStart) return false;        // Windows keeps its Start menu
                     keybd_event(VK_MASK, 0, 0, UIntPtr.Zero);
                     keybd_event(VK_MASK, 0, 2 /*KEYUP*/, UIntPtr.Zero);
-                    System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => App.Instance.ToggleAllApps());
+                    System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => App.Instance.ToggleLauncher());   // the Win key opens the search, like Spotlight
                 }
                 else if (_swallowedCombo)
                 {
