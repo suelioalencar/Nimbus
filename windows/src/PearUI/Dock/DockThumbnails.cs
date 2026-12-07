@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -16,7 +16,7 @@ namespace PearUI.Dock;
 public partial class DockWindow
 {
     // Wide on a bottom Dock (like the reference); taller than wide on a side Dock so tiles grow along it.
-    private double TileAspect => 1.6;
+    private double TileAspect => IsVertical ? 1.1 : 1.6;   // vertical tiles are widened past the icon column, so they still read landscape
     private const int MaxTiles = 12;
     private const double TileRadius = 6;
     private static readonly TimeSpan CaptureEvery = TimeSpan.FromSeconds(2);
@@ -151,7 +151,7 @@ public partial class DockWindow
         v.LastH = h;
         v.Card.Clip = new RectangleGeometry(new Rect(0, 0, Math.Max(1, w), Math.Max(1, h)), TileRadius, TileRadius);
         double side = Math.Min(w, h);
-        double badge = Math.Round(side * 0.58, 1);
+        double badge = Math.Round(Math.Min(Math.Max(w, h) * 0.42, side * 0.8), 1);
         v.Badge.Width = badge;
         v.Badge.Height = badge;
         double over = Math.Round(badge * 0.08, 1);
