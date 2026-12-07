@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.IO;
 using System.Windows;
@@ -249,7 +249,11 @@ public partial class LauncherWindow : Shell.OverlayWindow
 
         if (ct.IsCancellationRequested || q != Query.Text) return;
 
-        ReplaceResults(files);
+        // Installed apps, the calculator, commands and settings pages come first, then the files.
+        if (AppCatalog.Instance.Apps.Count == 0) _ = AppCatalog.Instance.LoadAsync();
+        var instant = SearchProviders.Instant(q).OrderByDescending(r => r.Score).Take(8).ToList();
+        var paths = new HashSet<string>(instant.Where(r => !string.IsNullOrEmpty(r.FullPath)).Select(r => r.FullPath), StringComparer.OrdinalIgnoreCase);
+        ReplaceResults(instant.Concat(files.Where(f => string.IsNullOrEmpty(f.FullPath) || !paths.Contains(f.FullPath))).ToList());
         LoadIcons(_results.ToList());
         UpdateResultChrome();
         UpdateIndexStatus();
