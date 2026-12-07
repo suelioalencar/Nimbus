@@ -157,6 +157,10 @@ public partial class SettingsWindow : Shell.OverlayWindow
         OpenPixelHubEnabledBox.IsChecked = S.OpenPixelHubEnabled;
         DynamicIslandEnabledBox.IsChecked = S.DynamicIslandEnabled;
         WellnessRemindersBox.IsChecked = S.WellnessRemindersEnabled;
+        WellnessWaterSlider.Value = S.WellnessWaterMinutes;
+        WellnessPostureSlider.Value = S.WellnessPostureMinutes;
+        WellnessEyesSlider.Value = S.WellnessEyesMinutes;
+        WellnessStretchSlider.Value = S.WellnessStretchMinutes;
         GlintWidgetsEnabledBox.IsChecked = S.GlintWidgetsEnabled;
         GlintShowCpuBox.IsChecked = S.GlintShowCpu;
         GlintShowRamBox.IsChecked = S.GlintShowRam;
@@ -344,6 +348,14 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(DynamicIslandEnabledBox, v => S.DynamicIslandEnabled = v);
         Bool(WellnessRemindersBox, v => S.WellnessRemindersEnabled = v);
         TestWellnessDropBtn.Click += (_, _) => OpenPixel.WellnessReminderService.Instance.TriggerNow("water");
+        WellnessWaterSlider.ValueChanged += (_, e) => { if (_loading) return; S.WellnessWaterMinutes = (int)Math.Round(e.NewValue); Changed(); };
+        WellnessPostureSlider.ValueChanged += (_, e) => { if (_loading) return; S.WellnessPostureMinutes = (int)Math.Round(e.NewValue); Changed(); };
+        WellnessEyesSlider.ValueChanged += (_, e) => { if (_loading) return; S.WellnessEyesMinutes = (int)Math.Round(e.NewValue); Changed(); };
+        WellnessStretchSlider.ValueChanged += (_, e) => { if (_loading) return; S.WellnessStretchMinutes = (int)Math.Round(e.NewValue); Changed(); };
+        TestWellnessWaterBtn.Click += (_, _) => OpenPixel.WellnessReminderService.Instance.TriggerNow("water");
+        TestWellnessPostureBtn.Click += (_, _) => OpenPixel.WellnessReminderService.Instance.TriggerNow("posture");
+        TestWellnessEyesBtn.Click += (_, _) => OpenPixel.WellnessReminderService.Instance.TriggerNow("eyes");
+        TestWellnessStretchBtn.Click += (_, _) => OpenPixel.WellnessReminderService.Instance.TriggerNow("stretch");
         void Glint(ToggleButton box, Action<bool> set) => Bool(box, v => { set(v); PearUI.MenuBar.GlintMetricsService.NotifyGlintSettingsChanged(); });
         Glint(GlintWidgetsEnabledBox, v => S.GlintWidgetsEnabled = v);
         Glint(GlintShowCpuBox, v => S.GlintShowCpu = v);

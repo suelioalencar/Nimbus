@@ -541,6 +541,43 @@
                              <WrapPanel Margin="0,2,0,8">
                                  <Button x:Name="TestWellnessDropBtn" Content="Test the drop" Style="{StaticResource FlatButton}"/>
                              </WrapPanel>
+                             <Grid Style="{StaticResource Row}">
+                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                 <TextBlock Text="Água" VerticalAlignment="Center"/>
+                                 <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal">
+                                     <Slider x:Name="WellnessWaterSlider" Style="{StaticResource PlainSlider}" Minimum="0" Maximum="180" TickFrequency="5" IsSnapToTickEnabled="True"/>
+                                     <TextBlock Text="{Binding Value, ElementName=WellnessWaterSlider, StringFormat={}{0:0} min}" Width="62" TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                     <Button x:Name="TestWellnessWaterBtn" Content="Testar" Style="{StaticResource FlatButton}" Margin="8,0,0,0"/>
+                                 </StackPanel>
+                             </Grid>
+                             <Grid Style="{StaticResource Row}">
+                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                 <TextBlock Text="Postura" VerticalAlignment="Center"/>
+                                 <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal">
+                                     <Slider x:Name="WellnessPostureSlider" Style="{StaticResource PlainSlider}" Minimum="0" Maximum="180" TickFrequency="5" IsSnapToTickEnabled="True"/>
+                                     <TextBlock Text="{Binding Value, ElementName=WellnessPostureSlider, StringFormat={}{0:0} min}" Width="62" TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                     <Button x:Name="TestWellnessPostureBtn" Content="Testar" Style="{StaticResource FlatButton}" Margin="8,0,0,0"/>
+                                 </StackPanel>
+                             </Grid>
+                             <Grid Style="{StaticResource Row}">
+                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                 <TextBlock Text="Descanso dos olhos" VerticalAlignment="Center"/>
+                                 <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal">
+                                     <Slider x:Name="WellnessEyesSlider" Style="{StaticResource PlainSlider}" Minimum="0" Maximum="180" TickFrequency="5" IsSnapToTickEnabled="True"/>
+                                     <TextBlock Text="{Binding Value, ElementName=WellnessEyesSlider, StringFormat={}{0:0} min}" Width="62" TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                     <Button x:Name="TestWellnessEyesBtn" Content="Testar" Style="{StaticResource FlatButton}" Margin="8,0,0,0"/>
+                                 </StackPanel>
+                             </Grid>
+                             <Grid Style="{StaticResource Row}">
+                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                 <TextBlock Text="Alongamento" VerticalAlignment="Center"/>
+                                 <StackPanel Grid.Column="1" FlowDirection="LeftToRight" Orientation="Horizontal">
+                                     <Slider x:Name="WellnessStretchSlider" Style="{StaticResource PlainSlider}" Minimum="0" Maximum="180" TickFrequency="5" IsSnapToTickEnabled="True"/>
+                                     <TextBlock Text="{Binding Value, ElementName=WellnessStretchSlider, StringFormat={}{0:0} min}" Width="62" TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                     <Button x:Name="TestWellnessStretchBtn" Content="Testar" Style="{StaticResource FlatButton}" Margin="8,0,0,0"/>
+                                 </StackPanel>
+                             </Grid>
+                             <TextBlock Style="{StaticResource Hint}" Text="Intervalo de cada lembrete (0 = desligado). &quot;Testar&quot; faz o lembrete descer da ilha agora."/>
                             <StackPanel IsEnabled="{Binding IsChecked, ElementName=OpenPixelHubEnabledBox}">
                                 <Separator/>
                                 <CheckBox x:Name="OpenPixelLyricsBox" Content="Show live synced lyrics (LRCLIB)"/>

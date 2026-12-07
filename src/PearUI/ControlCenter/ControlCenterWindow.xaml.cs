@@ -147,7 +147,7 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
 
         bool nearby = IsNearbySharingOn();
         AirDropToggle.IsChecked = nearby;
-        AirDropSub.Text = nearby ? Loc.T("Nearby") : Loc.T("Off");
+        AirDropSub.Text = nearby ? "Ativo" : Loc.T("Off");
 
         SyncVolume();
 
@@ -163,6 +163,15 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
 
     private static bool IsNearbySharingOn()
     {
+        // Google's Quick Share runs in the tray while it is on; Windows' own Nearby Sharing is the fallback.
+        try
+        {
+            var ps = System.Diagnostics.Process.GetProcessesByName("nearby_share");
+            bool running = ps.Length > 0;
+            foreach (var p in ps) p.Dispose();
+            if (running) return true;
+        }
+        catch { }
         try
         {
             using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CDP");
@@ -204,28 +213,45 @@ public partial class ControlCenterWindow : Shell.OverlayWindow
         BrightnessSlider.IsEnabled = b != null;
         if (b != null) { BrightnessSlider.Value = b.Value; _lastBrightness = b.Value; }
 
-        // External monitors over DDC/CI: one slider each, labelled with the monitor's name.
+        // External monitors over DDC/CI: one slider each, labelled with the monitor's name. Reading DDC right after a drag returns stale
+        // values, and rebuilding the sliders while one is held makes them jump, so the rows are built once and only their values follow.
+        if (DateTime.UtcNow - MonitorBrightness.LastWriteUtc < TimeSpan.FromSeconds(3) || IsExternalDragging()) return;
         var externals = await Task.Run(MonitorBrightness.List);
+        if (IsExternalDragging() || DateTime.UtcNow - MonitorBrightness.LastWriteUtc < TimeSpan.FromSeconds(3)) return;
         BrightnessSlider.Visibility = b != null || externals.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         bool many = externals.Count + (b != null ? 1 : 0) > 1;
+        string keys = string.Join("|", externals.Select(MonitorBrightness.Key)) + (many ? "+" : "");
+        if (keys == _externalKeys)
+        {
+            foreach (var d in externals)
+                if (_externalSliders.TryGetValue(MonitorBrightness.Key(d), out var row)) { row.Display.Current = d.Current; row.Slider.Value = d.Percent; row.Last = d.Percent; }
+            return;
+        }
+        _externalKeys = keys;
+        _externalSliders.Clear();
         ExternalDisplays.Children.Clear();
         foreach (var d in externals)
         {
             if (many)
                 ExternalDisplays.Children.Add(new TextBlock { Text = d.Name, Style = (Style)FindResource("TileSub"), Margin = new Thickness(0, 8, 0, 4) });
-            var slider = new PearUI.Shell.PillSlider { Glyph = "", Value = d.Percent, Margin = new Thickness(0, many ? 0 : 6, 0, 0) };
-            var disp = d;
-            int last = d.Percent;
+            var slider = new PearUI.Shell.PillSlider { Glyph = "", Value = d.Percent, Margin = new Thickness(0, many ? 0 : 6, 0, 0) };
+            var row = new ExternalRow { Display = d, Slider = slider, Last = d.Percent };
             slider.UserChanged += (_, value) =>
             {
                 int v = (int)Math.Round(value);
-                if (v == last) return;
-                last = v;
-                Task.Run(() => MonitorBrightness.Set(disp, v));
+                if (v == row.Last) return;
+                row.Last = v;
+                MonitorBrightness.SetLatest(row.Display, v);
             };
+            _externalSliders[MonitorBrightness.Key(d)] = row;
             ExternalDisplays.Children.Add(slider);
         }
     }
+
+    private sealed class ExternalRow { public MonitorBrightness.Display Display; public PearUI.Shell.PillSlider Slider; public int Last; }
+    private readonly Dictionary<string, ExternalRow> _externalSliders = new();
+    private string _externalKeys;
+    private bool IsExternalDragging() => _externalSliders.Values.Any(r => r.Slider.IsMouseCaptureWithin || r.Slider.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed);
 
     private const string QuickShareApp = @"shell:AppsFolder\NearbyShare_21hpf16v5xp10!NearbyShare";
 

@@ -45,6 +45,7 @@ public sealed class DynamicIslandView : UserControl
     private static SolidColorBrush FrozenBrush(byte a, byte r, byte g, byte b) => IslandUi.FrozenBrush(a, r, g, b);
 
     // Survives the bar being rebuilt (display changes, settings): the mode the user picked and the "do not auto-switch" lock.
+    internal const double PillRadius = 5;
     internal static PillMode Mode = PillMode.Music;
     internal static DateTime ManualLockUntil = DateTime.MinValue;
 
@@ -389,7 +390,7 @@ public sealed class DynamicIslandView : UserControl
 
         _pillClip = new Border
         {
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = new CornerRadius(PillRadius),
             ClipToBounds = true,
             Child = pillInner,
         };
@@ -402,7 +403,7 @@ public sealed class DynamicIslandView : UserControl
             Margin = new Thickness(0, 3, 0, 3),   // an island: it floats inside the bar, clear of both edges
             MinWidth = CompactMinWidth,
             MaxWidth = CompactMaxWidth,
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = new CornerRadius(PillRadius),
             Background = Brushes.Transparent,   // the bar's own colour shows through; only the rim marks the island
             BorderBrush = IslandUi.RimBrush,
             BorderThickness = new Thickness(1.2),
