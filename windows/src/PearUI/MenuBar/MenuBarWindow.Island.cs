@@ -15,10 +15,10 @@ public partial class MenuBarWindow
     private DynamicIslandView _island;
 
     /// <summary>With an island in the middle there is no room for the clock there.</summary>
-    private bool ClockWantsCenter => SettingsStore.Current.ClockCentered && (_island == null || IslandOnLeft);
+    private bool ClockWantsCenter => SettingsStore.Current.ClockCentered && (_island == null || IslandOnRight);
 
-    /// <summary>The island sits at the left end of the bar (before the app menus) instead of the middle.</summary>
-    private bool IslandOnLeft => _island != null && SettingsStore.Current.IslandOnLeft;
+    /// <summary>The island sits on the right, just before the status items, instead of the middle.</summary>
+    private bool IslandOnRight => _island != null && SettingsStore.Current.IslandOnRight;
 
     /// <summary>Creates or removes the island to match the settings. Called with every status update and when settings are applied.</summary>
     public void RefreshIsland()
@@ -55,11 +55,11 @@ public partial class MenuBarWindow
     /// <summary>The island may be as wide as the space the status items on the right leave around the middle; short of space it shrinks to its minimum.</summary>
     private void PlaceIsland()
     {
-        bool left = IslandOnLeft;
-        IslandHost.HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Center;
-        IslandHost.Margin = left ? new Thickness(8, 0, 0, 0) : new Thickness(0);
-        var m = new Thickness(left ? 8 + IslandHost.ActualWidth + IslandGap : 8, 0, 0, 0);
-        if (LeftPanel.Margin != m) LeftPanel.Margin = m;
+        bool right = IslandOnRight;
+        IslandHost.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Center;
+        double r = RightPanel.ActualWidth + RightPanel.Margin.Left + RightPanel.Margin.Right;
+        var m = right ? new Thickness(0, 0, r + IslandGap, 0) : new Thickness(0);
+        if (IslandHost.Margin != m) IslandHost.Margin = m;
     }
 
     private void FitIsland()
@@ -74,7 +74,9 @@ public partial class MenuBarWindow
     /// <summary>How wide the app menus on the left may be so they stop short of the island.</summary>
     private double IslandLeftLimit()
     {
-        if (_island == null || IslandOnLeft || IslandHost.ActualWidth <= 0 || ActualWidth <= 0) return double.PositiveInfinity;
+        if (_island == null || IslandHost.ActualWidth <= 0 || ActualWidth <= 0) return double.PositiveInfinity;
+        if (IslandOnRight)
+            return Math.Max(80, ActualWidth - IslandHost.Margin.Right - IslandHost.ActualWidth - IslandGap - LeftPanel.Margin.Left);
         return Math.Max(80, ActualWidth / 2 - IslandHost.ActualWidth / 2 - IslandGap - LeftPanel.Margin.Left);
     }
 }

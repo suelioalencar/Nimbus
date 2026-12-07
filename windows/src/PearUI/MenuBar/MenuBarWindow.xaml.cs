@@ -55,6 +55,7 @@ public partial class MenuBarWindow : OverlayWindow
         AppNameButton.MouseEnter += Title_MouseEnter;
         SizeChanged += (_, _) => { FitIsland(); FitMedia(); PlaceClock(SettingsStore.Current); };
         IslandHost.SizeChanged += (_, _) => PlaceClock(SettingsStore.Current);
+        RightPanel.SizeChanged += (_, _) => { PlaceIsland(); PlaceClock(SettingsStore.Current); };
         Loaded += OnLoaded;
         Closed += OnClosed;
     }
