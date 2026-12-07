@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
@@ -84,6 +84,7 @@ public sealed class AppBar : IDisposable
         var abd = NewData();
         Win32.SHAppBarMessage(Win32.ABM_REMOVE, ref abd);
         _registered = false;
+        _lastSet = null;
     }
 
     private Win32.APPBARDATA NewData() => new()
@@ -93,7 +94,11 @@ public sealed class AppBar : IDisposable
         uEdge = _edge,
     };
 
-    public void UpdatePosition()
+    private Win32.RECT? _lastSet;   // the space last reserved: asking again for the same space only starts another round of notifications
+
+    public void UpdatePosition() => UpdatePosition(fromNotification: false);
+
+    private void UpdatePosition(bool fromNotification)
     {
         var mon = _getMonitorBounds();
         int thick = _getThicknessPx();
@@ -105,8 +110,10 @@ public sealed class AppBar : IDisposable
             _ => new Win32.RECT(mon.Right - thick, mon.Top, mon.Right, mon.Bottom),
         };
 
-        if (ReserveSpace && _registered)
+        bool sameAsLast = _lastSet is { } ls && ls.Left == rc.Left && ls.Top == rc.Top && ls.Right == rc.Right && ls.Bottom == rc.Bottom;
+        if (ReserveSpace && _registered && !sameAsLast)
         {
+            _lastSet = rc;
             var abd = NewData();
             abd.rc = rc;
             Win32.SHAppBarMessage(Win32.ABM_QUERYPOS, ref abd);
@@ -122,6 +129,13 @@ public sealed class AppBar : IDisposable
             rc = abd.rc;
         }
 
+        else if (ReserveSpace && _registered && sameAsLast && fromNotification)
+        {
+            // Nothing changed: answering ABN_POSCHANGED with another ABM_SETPOS made the bar and the Dock notify each other over and over,
+            // and every round changed the work area, so maximised apps (Revit's 3D views and sheets) redrew and flickered.
+            return;
+        }
+
         if (PositionWindow != null) PositionWindow(rc);
         else Win32.SetWindowPos(Hwnd, Win32.HWND_TOPMOST, rc.Left, rc.Top, rc.Width, rc.Height, Win32.SWP_NOACTIVATE);
     }
@@ -133,7 +147,7 @@ public sealed class AppBar : IDisposable
             switch ((uint)wParam.ToInt64())
             {
                 case Win32.ABN_POSCHANGED:
-                    UpdatePosition();
+                    UpdatePosition(fromNotification: true);
                     break;
                 case Win32.ABN_FULLSCREENAPP:
                     FullScreenChanged?.Invoke(lParam != IntPtr.Zero);
@@ -145,11 +159,12 @@ public sealed class AppBar : IDisposable
         {
             // Explorer restarted: our registration is gone, register again.
             _registered = false;
+            _lastSet = null;
             Register();
         }
         else if (msg == 0x007E /*WM_DISPLAYCHANGE*/)
         {
-            _window.Dispatcher.BeginInvoke(UpdatePosition);
+            _window.Dispatcher.BeginInvoke(() => { _lastSet = null; UpdatePosition(); });
         }
         return IntPtr.Zero;
     }
