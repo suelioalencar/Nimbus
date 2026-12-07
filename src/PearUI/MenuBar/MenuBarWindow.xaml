@@ -12,9 +12,9 @@
         <!-- ============ Left: logo + app menus ============ -->
         <StackPanel x:Name="LeftPanel" Orientation="Horizontal" Margin="8,0,0,0" ClipToBounds="True">
             <Button x:Name="LogoButton" Style="{StaticResource BarButton}" Padding="10,0" Click="Logo_Click" ToolTip="PearUI">
-                <Viewbox Width="15" Height="16">
+                <Viewbox Width="14" Height="14">
                     <Canvas Width="16" Height="16">
-                        <!-- PearUI mark: pear with a bite on the right (geometry set in code from PearLogo) -->
+                        <!-- Windows 11 four-pane icon (geometry set in code from PearLogo) -->
                         <Path x:Name="LogoPath" Fill="{DynamicResource Brush.Text}"/>
                     </Canvas>
                 </Viewbox>

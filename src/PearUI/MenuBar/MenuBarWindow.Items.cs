@@ -47,6 +47,7 @@ public partial class MenuBarWindow
         _overflowButton.Click += (_, _) => ToggleBarPopup(_overflowButton, () => new HiddenItemsPopup(HiddenNow(), Show));
 
         foreach (var item in _statusItems) WireStatusItem(item);
+        InitSnowAirItems();
         ItemsChanged += ApplyItemLayout;
         ApplyItemLayout();
     }
@@ -60,11 +61,15 @@ public partial class MenuBarWindow
         it.Button.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(it.Button, ItemMenu(it)); };
     }
 
-    private List<GlassMenu.Entry> ItemMenu(StatusItem item) => Menu(
-        Item("Move Left", () => MoveBy(item, -1)),
-        Item("Move Right", () => MoveBy(item, 1)),
-        null,
-        Item("Hide in Menu Bar", () => Hide(item.Key)));
+    private List<GlassMenu.Entry> ItemMenu(StatusItem item)
+    {
+        if (IsSnowAirToolItem(item)) return SnowAirToolMenu(item);
+        return Menu(
+            Item("Move Left", () => MoveBy(item, -1)),
+            Item("Move Right", () => MoveBy(item, 1)),
+            null,
+            Item("Hide in Menu Bar", () => Hide(item.Key)));
+    }
 
     private List<StatusItem> Visible() => _statusItems.Where(i => RightPanel.Children.Contains(i.Button)).OrderBy(i => RightPanel.Children.IndexOf(i.Button)).ToList();
 

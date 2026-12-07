@@ -78,6 +78,8 @@ public partial class SettingsWindow : Shell.OverlayWindow
         // A widget's own menu (resize, remove) or a drag changes the list while this window is open: redraw the rows.
         Widgets.WidgetHost.Instance.WidgetsChanged += OnWidgetsChanged;
         Closed += (_, _) => Widgets.WidgetHost.Instance.WidgetsChanged -= OnWidgetsChanged;
+        SnowAirBridge.StateChanged += OnSnowAirStateChanged;
+        Closed += (_, _) => SnowAirBridge.StateChanged -= OnSnowAirStateChanged;
         FillAllApps();
     }
 
@@ -85,6 +87,7 @@ public partial class SettingsWindow : Shell.OverlayWindow
     // Deferred: the event can fire from inside a row's own handler, and the rebuild replaces that row.
     private void OnWidgetsChanged() => Dispatcher.BeginInvoke(BuildWidgetRows);
     private void OnCatalogLoaded() => Dispatcher.BeginInvoke(FillAllApps);
+    private void OnSnowAirStateChanged() => Dispatcher.BeginInvoke(RefreshSnowAirSection);
 
     private void FillAllApps() => AllApps.ItemsSource = AppCatalog.Instance.Apps.ToList();
 
@@ -147,6 +150,10 @@ public partial class SettingsWindow : Shell.OverlayWindow
         MenuBarShowInputSource.IsChecked = S.MenuBarShowInputSource;
         MenuBarShowBrightness.IsChecked = S.MenuBarShowBrightness;
         MenuBarShowPrivacy.IsChecked = S.MenuBarShowPrivacy;
+        SnowAirEnabledBox.IsChecked = S.SnowAirEnabled;
+        SnowAirShowMenuBox.IsChecked = S.SnowAirShowMenuButton;
+        SnowAirAutoStartBox.IsChecked = S.SnowAirAutoStart;
+        RefreshSnowAirSection();
         MacIconsEnabledBox.IsChecked = S.MacIconsEnabled;
         foreach (ComboBoxItem i in IconStyleBox.Items) if ((string)i.Tag == IconStyles.Global) IconStyleBox.SelectedItem = i;
         MacIconsKeyBox.Password = S.MacIconsApiKey ?? "";
@@ -162,9 +169,12 @@ public partial class SettingsWindow : Shell.OverlayWindow
         VirtualDesktopShortcuts.IsChecked = S.VirtualDesktopShortcuts;
 
         LauncherEnabled.IsChecked = S.LauncherEnabled;
+        LauncherDoubleShift.IsChecked = S.LauncherDoubleShift;
         HotkeyBox.Text = S.LauncherHotkey;
         foreach (ComboBoxItem i in HotkeyBox.Items) if ((string)i.Content == S.LauncherHotkey) HotkeyBox.SelectedItem = i;
         LauncherSearchFiles.IsChecked = S.LauncherSearchFiles;
+        LauncherShowPreview.IsChecked = S.LauncherShowPreview;
+        RefreshIndexStats();
 
 
         StageManagerEnabled.IsChecked = PearUI.StageManager.StageManager.Instance.Enabled;
@@ -244,6 +254,52 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(MenuBarShowInputSource, v => S.MenuBarShowInputSource = v);
         Bool(MenuBarShowBrightness, v => S.MenuBarShowBrightness = v);
         Bool(MenuBarShowPrivacy, v => S.MenuBarShowPrivacy = v);
+        Bool(SnowAirEnabledBox, v => { S.SnowAirEnabled = v; SnowAirBridge.NotifyChanged(); });
+        Bool(SnowAirShowMenuBox, v => { S.SnowAirShowMenuButton = v; SnowAirBridge.NotifyChanged(); });
+        Bool(SnowAirAutoStartBox, v => S.SnowAirAutoStart = v);
+        SnowAirBrowseButton.Click += (_, _) =>
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Select SnowAir executable",
+                Filter = "SnowAir (*.exe)|*.exe|All files (*.*)|*.*",
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            S.SnowAirExecutablePath = dlg.FileName;
+            Changed();
+            SnowAirBridge.NotifyChanged();
+            RefreshSnowAirSection();
+        };
+        SnowAirDownloadButton.Click += async (_, _) =>
+        {
+            SnowAirDownloadButton.IsEnabled = false;
+            SnowAirPathStatus.Text = "Downloading SnowAir Lite…";
+            try
+            {
+                var res = await SnowAirBridge.DownloadLatestLiteAsync(
+                    new Progress<string>(msg => Dispatcher.BeginInvoke(() => SnowAirPathStatus.Text = msg)));
+                if (res.Ok)
+                {
+                    S.SnowAirExecutablePath = res.ExePath;
+                    Changed();
+                    SnowAirBridge.NotifyChanged();
+                    _ = SnowAirBridge.EnsureRunningIfInstalledAsync(res.ExePath);
+                    RefreshSnowAirSection();
+                }
+                else
+                {
+                    SnowAirPathStatus.Text = res.Message;
+                }
+            }
+            finally
+            {
+                SnowAirDownloadButton.IsEnabled = true;
+            }
+        };
+        SnowAirOpenSettingsButton.Click += async (_, _) =>
+        {
+            await SnowAirBridge.OpenSnowAirSettingsAsync(S.SnowAirExecutablePath);
+        };
         IconStyleBox.SelectionChanged += async (_, _) =>
         {
             if (_loading || IconStyleBox.SelectedItem is not ComboBoxItem item) return;
@@ -277,7 +333,23 @@ public partial class SettingsWindow : Shell.OverlayWindow
         Bool(WindowNumberShortcuts, v => S.WindowNumberShortcuts = v);
         Bool(VirtualDesktopShortcuts, v => S.VirtualDesktopShortcuts = v);
         Bool(LauncherEnabled, v => S.LauncherEnabled = v);
+        Bool(LauncherDoubleShift, v => S.LauncherDoubleShift = v);
         Bool(LauncherSearchFiles, v => S.LauncherSearchFiles = v);
+        Bool(LauncherShowPreview, v => S.LauncherShowPreview = v);
+        RebuildIndexButton.Click += async (_, _) =>
+        {
+            RebuildIndexButton.IsEnabled = false;
+            IndexStatsText.Text = "Indexing…";
+            try
+            {
+                await PearUI.Launcher.UniversalFileIndex.Instance.RebuildAsync();
+            }
+            finally
+            {
+                RebuildIndexButton.IsEnabled = true;
+                RefreshIndexStats();
+            }
+        };
         Bool(DockShowAllApps, v => S.DockShowAllApps = v);
         Bool(DockShowMissionControl, v => S.DockShowMissionControl = v);
         LanguageBox.SelectionChanged += (_, _) =>
@@ -331,6 +403,39 @@ public partial class SettingsWindow : Shell.OverlayWindow
         if (_loading) return;
         _saveDebounce.Stop();
         _saveDebounce.Start();
+    }
+
+    private void RefreshIndexStats()
+    {
+        var index = PearUI.Launcher.UniversalFileIndex.Instance;
+        IndexStatsText.Text = index.IsIndexing
+            ? "Indexing…"
+            : index.TotalIndexedCount > 0
+                ? $"{index.TotalIndexedCount:N0} files indexed"
+                : "Index not built yet";
+    }
+
+    private void RefreshSnowAirSection()
+    {
+        string exe = SnowAirBridge.ResolveExecutablePath(S.SnowAirExecutablePath);
+        SnowAirPathStatus.Text = exe != null
+            ? $"Installed: {exe}" + (SnowAirBridge.IsRunning() ? " (running)" : "")
+            : "SnowAir not found. Click Download SnowAir Lite or Browse… to locate SnowAir.exe.";
+        SnowAirOpenSettingsButton.IsEnabled = exe != null;
+
+        SnowAirToolsPanel.Children.Clear();
+        foreach (var tool in SnowAirBridge.Tools)
+        {
+            string toolId = tool.Id;
+            var box = new CheckBox
+            {
+                Content = $"{tool.Name} — {tool.Description}",
+                IsChecked = SnowAirBridge.IsToolPinned(toolId),
+                Margin = new Thickness(0, 2, 0, 2),
+            };
+            box.Click += (_, _) => SnowAirBridge.ToggleToolPinned(toolId);
+            SnowAirToolsPanel.Children.Add(box);
+        }
     }
 
     /// <summary>The shells found on this PC, so the terminal's starting shell can be chosen.</summary>

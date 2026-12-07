@@ -444,6 +444,30 @@
                             <CheckBox x:Name="MenuBarShowPrivacy" Content="Microphone and camera (shown while in use, with a mute switch)"/>
                         </StackPanel>
                     </Border>
+                    <TextBlock Text="SNOWAIR" Style="{StaticResource GroupLabel}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="SnowAirEnabledBox" Content="Enable SnowAir integration"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Pin SnowAir capture, recording, OCR, translation, pin and editing tools directly in the top menu bar."/>
+                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=SnowAirEnabledBox}">
+                                <Separator/>
+                                <CheckBox x:Name="SnowAirShowMenuBox" Content="Show SnowAir icon in the menu bar"/>
+                                <Separator/>
+                                <CheckBox x:Name="SnowAirAutoStartBox" Content="Start SnowAir in the background with PearUI"/>
+                                <Separator/>
+                                <TextBlock x:Name="SnowAirPathStatus" Style="{StaticResource Hint}" Margin="0,6,0,6" TextWrapping="Wrap"/>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button x:Name="SnowAirDownloadButton" Content="Download SnowAir Lite" Style="{StaticResource FlatButton}" Margin="0,0,8,4"/>
+                                    <Button x:Name="SnowAirBrowseButton" Content="Browse…" Style="{StaticResource FlatButton}" Margin="0,0,8,4"/>
+                                    <Button x:Name="SnowAirOpenSettingsButton" Content="Open SnowAir Settings" Style="{StaticResource FlatButton}" Margin="0,0,0,4"/>
+                                </WrapPanel>
+                                <Separator/>
+                                <TextBlock Text="Pinned tools in the menu bar" FontWeight="SemiBold" FontSize="12.5" Margin="0,8,0,4"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,6" Text="Turn on any SnowAir tool below to pin its icon directly to the top bar (or use the pin icon in the SnowAir menu)."/>
+                                <StackPanel x:Name="SnowAirToolsPanel"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- ================= Dock ================= -->
@@ -581,6 +605,8 @@
                         <StackPanel>
                             <CheckBox x:Name="LauncherEnabled" Content="Enable the search launcher"/>
                             <Separator/>
+                            <CheckBox x:Name="LauncherDoubleShift" Content="Open search by pressing Shift twice (Shift 2x)"/>
+                            <Separator/>
                             <Grid Style="{StaticResource Row}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -597,10 +623,20 @@
                             </Grid>
                             <Separator/>
                             <CheckBox x:Name="LauncherSearchFiles" Content="Include files from your user folder (Windows Search index)"/>
+                            <Separator/>
+                            <CheckBox x:Name="LauncherShowPreview" Content="Show live file preview panel in search results"/>
+                            <Separator/>
+                            <StackPanel Orientation="Horizontal" Margin="0,4">
+                                <Button x:Name="RebuildIndexButton" Content="Rebuild file index" Style="{StaticResource FlatButton}"/>
+                                <TextBlock x:Name="IndexStatsText" VerticalAlignment="Center" Margin="12,0,0,0"
+                                           FontSize="12" Foreground="{DynamicResource Brush.SecondaryText}"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                     <TextBlock Style="{StaticResource Hint}" Margin="4,10,0,0"
                                Text="Search apps, settings pages, files and commands. Type math like 12*(3+4) for instant answers. Ctrl+Enter shows a result in File Explorer."/>
+                    <TextBlock Style="{StaticResource Hint}" Margin="4,6,0,0"
+                               Text="Filter tips: ext:pdf, tipo:imagem, tamanho:>10mb, data:hoje, em:Downloads, -exclude"/>
                     <TextBlock x:Name="HotkeyError" Style="{StaticResource Hint}" Foreground="#E0443A" Visibility="Collapsed" Margin="4,6,0,0"
                                Text="That shortcut is already used by another app. Pick a different one."/>
                 </StackPanel>

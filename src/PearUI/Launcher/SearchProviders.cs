@@ -22,13 +22,26 @@ public sealed class SearchResult : INotifyPropertyChanged
     public string RevealPath { get; init; }
     public double Score { get; init; }
     public string IconSource { get; init; }
+    public string FullPath { get; init; }
+    public bool IsDirectory { get; init; }
+    public bool IsFileResult { get; init; }
+    public long SizeBytes { get; init; }
+    public DateTime ModifiedUtc { get; init; }
+    public string Section { get; init; } = "";
+    internal int LoadedIconPixels { get; set; }
 
     public ImageSource Icon
     {
         get => _icon;
-        set { _icon = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Icon))); }
+        set
+        {
+            _icon = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Icon)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(GlyphVisibility)));
+        }
     }
 
+    public Visibility GlyphVisibility => _icon == null && !string.IsNullOrEmpty(Glyph) ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SubtitleVisibility => string.IsNullOrEmpty(Subtitle) ? Visibility.Collapsed : Visibility.Visible;
     public event PropertyChangedEventHandler PropertyChanged;
 }
@@ -131,6 +144,8 @@ public static class SearchProviders
                 Title = app.Name, Category = "Application", Score = s + 10, IconSource = app.IconSource,
                 Subtitle = app.ExePath,
                 RevealPath = app.ExePath,
+                FullPath = app.ExePath,
+                Section = "Applications",
                 Execute = () => Launch.Open(entry.Target),
             });
         }
@@ -194,6 +209,119 @@ public static class SearchProviders
         return expr;
     }
 
+    /// <summary>Queries the fast in-memory universal file index (with direct path resolution and Windows Search fallback).</summary>
+    public static List<SearchResult> UniversalFiles(string query, int maxResults = 50, CancellationToken ct = default)
+    {
+        var list = new List<SearchResult>();
+        if (string.IsNullOrWhiteSpace(query)) return list;
+
+        string trimmed = query.Trim().Trim('"');
+        string exactPath = null;
+        if (trimmed.Length >= 2 && Path.IsPathRooted(trimmed))
+        {
+            try
+            {
+                bool isDir = Directory.Exists(trimmed);
+                bool isFile = !isDir && File.Exists(trimmed);
+                if (isDir || isFile)
+                {
+                    exactPath = Path.GetFullPath(trimmed);
+                    string cleaned = exactPath.TrimEnd('\\', '/');
+                    string name = Path.GetFileName(cleaned);
+                    if (string.IsNullOrEmpty(name)) name = exactPath;
+                    string parent = Path.GetDirectoryName(cleaned) ?? "";
+                    long size = 0;
+                    DateTime modified = DateTime.MinValue;
+                    try
+                    {
+                        if (isDir) modified = new DirectoryInfo(exactPath).LastWriteTimeUtc;
+                        else
+                        {
+                            var fi = new FileInfo(exactPath);
+                            size = fi.Length;
+                            modified = fi.LastWriteTimeUtc;
+                        }
+                    }
+                    catch { }
+
+                    var exactHit = new UniversalFileIndex.FileHit(exactPath, name, parent, isDir, size, modified, int.MaxValue);
+                    list.Add(MapFileHit(exactHit));
+                }
+            }
+            catch { }
+        }
+
+        if (ct.IsCancellationRequested) return list;
+
+        if (UniversalFileIndex.Instance.TotalIndexedCount == 0)
+        {
+            var fallback = Files(query, ct);
+            foreach (var r in fallback)
+            {
+                if (exactPath != null && string.Equals(r.FullPath, exactPath, StringComparison.OrdinalIgnoreCase)) continue;
+                list.Add(r);
+            }
+            return list;
+        }
+
+        var hits = UniversalFileIndex.Instance.Search(query, maxResults, ct);
+        foreach (var hit in hits)
+        {
+            if (ct.IsCancellationRequested) break;
+            if (exactPath != null && string.Equals(hit.FullPath, exactPath, StringComparison.OrdinalIgnoreCase)) continue;
+            list.Add(MapFileHit(hit));
+            if (list.Count >= maxResults) break;
+        }
+        return list;
+    }
+
+    private static SearchResult MapFileHit(UniversalFileIndex.FileHit hit)
+    {
+        string fullPath = hit.FullPath;
+        return new SearchResult
+        {
+            Title = hit.Name,
+            Subtitle = TruncateMiddle(hit.ParentDir, 56),
+            Category = hit.IsDirectory ? "Folder" : FormatFileBadge(hit),
+            Glyph = hit.IsDirectory ? "\uE8B7" : "\uE8A5",
+            IconSource = fullPath,
+            RevealPath = fullPath,
+            FullPath = fullPath,
+            IsDirectory = hit.IsDirectory,
+            IsFileResult = true,
+            SizeBytes = hit.SizeBytes,
+            ModifiedUtc = hit.ModifiedUtc,
+            Section = "On this PC",
+            Score = 5,
+            Execute = () => Launch.Open(fullPath),
+        };
+    }
+
+    private static string TruncateMiddle(string s, int maxLen)
+    {
+        if (string.IsNullOrEmpty(s) || s.Length <= maxLen || maxLen < 5) return s ?? "";
+        int head = (maxLen - 1) / 2;
+        int tail = maxLen - 1 - head;
+        return s[..head] + "…" + s[^tail..];
+    }
+
+    private static string FormatFileBadge(UniversalFileIndex.FileHit hit)
+    {
+        string ext = Path.GetExtension(hit.Name);
+        string kind = ext.Length > 1 ? ext[1..].ToUpperInvariant() : "File";
+        return hit.SizeBytes > 0 ? $"{kind} · {FormatSize(hit.SizeBytes)}" : kind;
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        string[] units = { "B", "KB", "MB", "GB", "TB" };
+        double v = bytes;
+        int u = 0;
+        while (v >= 1024 && u < units.Length - 1) { v /= 1024; u++; }
+        return $"{v:0.#} {units[u]}";
+    }
+
     /// <summary>Queries the Windows Search index for files in the user's profile.</summary>
     public static List<SearchResult> Files(string query, CancellationToken ct)
     {
@@ -204,7 +332,7 @@ public static class SearchProviders
         if (term.Length < 2) return list;
 
         string scope = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).Replace('\\', '/');
-        string sql = "SELECT TOP 8 System.ItemPathDisplay, System.ItemNameDisplay, System.ItemTypeText FROM SYSTEMINDEX " +
+        string sql = "SELECT TOP 12 System.ItemPathDisplay, System.ItemNameDisplay, System.ItemTypeText FROM SYSTEMINDEX " +
                      $"WHERE SCOPE='file:{scope.Replace("'", "''")}' AND CONTAINS(System.FileName, '\"{term}*\"') " +
                      "ORDER BY System.DateModified DESC";
         try
@@ -220,9 +348,20 @@ public static class SearchProviders
                 if (path == null) continue;
                 string name = reader.IsDBNull(1) ? Path.GetFileName(path) : reader.GetString(1);
                 string type = reader.IsDBNull(2) ? "File" : reader.GetString(2);
+                bool isDir = Directory.Exists(path);
                 list.Add(new SearchResult
                 {
-                    Title = name, Subtitle = path, Category = type, IconSource = path, RevealPath = path, Score = 5,
+                    Title = name,
+                    Subtitle = TruncateMiddle(Path.GetDirectoryName(path) ?? "", 56),
+                    Category = type,
+                    Glyph = isDir ? "\uE8B7" : "\uE8A5",
+                    IconSource = path,
+                    RevealPath = path,
+                    FullPath = path,
+                    IsDirectory = isDir,
+                    IsFileResult = true,
+                    Section = "On this PC",
+                    Score = 5,
                     Execute = () => Launch.Open(path),
                 });
             }

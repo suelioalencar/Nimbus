@@ -22,6 +22,9 @@ public sealed class StartMenuBlocker : IDisposable
     private const int WH_KEYBOARD_LL = 13;
     private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
     private const int VK_LWIN = 0x5B, VK_RWIN = 0x5C;
+    private const uint VK_SHIFT = 0x10, VK_LSHIFT = 0xA0, VK_RSHIFT = 0xA1;
+    private const long DoubleShiftWindowMs = 400;
+    private const long DoubleShiftMaxHoldMs = 320;
     private const byte VK_MASK = 0xE8; // unassigned
     private const uint LLKHF_INJECTED = 0x10;
     private static readonly IntPtr Block = new(1);
@@ -44,6 +47,12 @@ public sealed class StartMenuBlocker : IDisposable
     private byte _heldVk;
     private bool _swallowedCombo;  // a Win+key combination was taken over, so Windows only saw the Win key
     private readonly HashSet<uint> _consumed = new();   // keys whose release (and repeats) we swallow
+
+    // Double-Shift (Shift 2x) state, touched only on InputHookThread.
+    private bool _shiftHeld;
+    private bool _shiftClean;
+    private long _shiftDownAt;
+    private long _lastShiftTapAt;
 
     private readonly bool _replaceStart;
 
@@ -88,6 +97,70 @@ public sealed class StartMenuBlocker : IDisposable
         if (_winDown) { _otherKey = true; _swallowedCombo = true; }   // Windows will only see the Win key: it must not open Start
     }
 
+    private void TrackDoubleShift(uint vk, bool down, bool up)
+    {
+        if (Capture != null)
+        {
+            _shiftHeld = false;
+            _shiftClean = false;
+            _lastShiftTapAt = 0;
+            return;
+        }
+
+        bool isShift = vk is VK_SHIFT or VK_LSHIFT or VK_RSHIFT;
+        long now = Environment.TickCount64;
+
+        if (isShift)
+        {
+            if (down)
+            {
+                if (!_shiftHeld)
+                {
+                    bool otherModHeld = _winDown
+                        || _modsHeld.Contains(0x11) || _modsHeld.Contains(0xA2) || _modsHeld.Contains(0xA3)
+                        || _modsHeld.Contains(0x12) || _modsHeld.Contains(0xA4) || _modsHeld.Contains(0xA5);
+                    _shiftHeld = true;
+                    _shiftClean = !otherModHeld;
+                    _shiftDownAt = now;
+                    if (otherModHeld) _lastShiftTapAt = 0;
+                }
+            }
+            else if (up)
+            {
+                if (_shiftHeld)
+                {
+                    _shiftHeld = false;
+                    bool validTap = _shiftClean && (now - _shiftDownAt) <= DoubleShiftMaxHoldMs;
+                    _shiftClean = false;
+                    if (validTap
+                        && SettingsStore.Current.LauncherEnabled
+                        && SettingsStore.Current.LauncherDoubleShift
+                        && !FullScreenGuard.IsFullScreenAppActive())
+                    {
+                        if (_lastShiftTapAt > 0 && (now - _lastShiftTapAt) <= DoubleShiftWindowMs)
+                        {
+                            _lastShiftTapAt = 0;
+                            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => App.Instance?.ToggleLauncher());
+                        }
+                        else
+                        {
+                            _lastShiftTapAt = now;
+                        }
+                    }
+                    else if (!validTap)
+                    {
+                        _lastShiftTapAt = 0;
+                    }
+                }
+            }
+        }
+        else if (down)
+        {
+            _shiftClean = false;
+            _lastShiftTapAt = 0;
+        }
+    }
+
     private IntPtr Callback(int code, IntPtr wParam, IntPtr lParam)
     {
         if (code >= 0)
@@ -99,6 +172,7 @@ public sealed class StartMenuBlocker : IDisposable
                 bool down = msg is WM_KEYDOWN or WM_SYSKEYDOWN, up = msg is WM_KEYUP or WM_SYSKEYUP;
                 bool isWin = k.vkCode is VK_LWIN or VK_RWIN;
                 TrackModifier(k.vkCode, down, up);
+                TrackDoubleShift(k.vkCode, down, up);
                 if (Handle(k.vkCode, down, up, isWin)) return Block;
             }
         }

@@ -5,6 +5,7 @@ name: Release
 # (Run manually from the Actions tab to just build it and download the artifact.)
 on:
   push:
+    branches: ['main']
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -28,6 +29,10 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Run unit tests
+        shell: pwsh
+        run: dotnet test tests/PearUI.Tests/PearUI.Tests.csproj -c Release --nologo
+
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup -y --no-progress
@@ -36,43 +41,59 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          $v = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}' } else { '${{ github.event.inputs.version }}' }
+          if ('${{ github.ref_type }}' -eq 'tag') {
+            $v = '${{ github.ref_name }}'
+          } elseif ('${{ github.event_name }}' -eq 'workflow_dispatch' -and '${{ github.event.inputs.version }}') {
+            $v = '${{ github.event.inputs.version }}'
+          } else {
+            $latest = (git describe --tags --abbrev=0 --match 'v*' 2>$null)
+            if (-not $latest) { $latest = '1.0.0' }
+            $base = $latest.TrimStart('v').Split('-')[0]
+            $v = "$base-build.${{ github.run_number }}"
+          }
           "version=$($v.TrimStart('v'))" >> $env:GITHUB_OUTPUT
 
-      - name: Build installer
+      - name: Build installer (with SnowAir Lite bundled)
         shell: pwsh
-        run: ./installer/build-installer.ps1 -Version '${{ steps.ver.outputs.version }}'
+        run: ./installer/build-installer.ps1 -Version '${{ steps.ver.outputs.version }}' -BundleSnowAir
 
-      - name: Upload unsigned installer
+      - name: Pack portable zip
+        shell: pwsh
+        run: |
+          $zip = "dist/PearUI-Portable-${{ steps.ver.outputs.version }}.zip"
+          Compress-Archive -Path 'dist/publish/*' -DestinationPath $zip -Force
+
+      - name: Upload installer artifact
         id: upload-unsigned
         uses: actions/upload-artifact@v4
         with:
-          name: PearUI-Setup-unsigned
+          name: PearUI-Setup
           path: dist/PearUI-Setup-*.exe
 
-      # Code signing by SignPath (tagged builds only). SignPath downloads the artifact above straight from this run, checks that it was
-      # built by this repository's workflow, signs it and hands back the signed installer in dist-signed/.
-      # One-time setup: the repository secret SIGNPATH_API_TOKEN (Settings → Secrets and variables → Actions). The organization, project and
-      # policy below are identifiers, not secrets. The artifact configuration is the project's default one in SignPath.
+      - name: Upload portable zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PearUI-Portable
+          path: dist/PearUI-Portable-*.zip
+
+      # Code signing by SignPath (tagged builds only, when SIGNPATH_API_TOKEN secret is configured).
       - name: Sign installer with SignPath
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' && secrets.SIGNPATH_API_TOKEN != ''
         uses: signpath/github-action-submit-signing-request@v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: 'b8bc1b38-eb37-4478-b328-8831e490cf02'
           project-slug: 'PearUI'
-          # TEMPORARY: the self-signed test certificate, until SignPath imports the production certificate. Windows does not trust it, so
-          # SmartScreen still warns. When the production certificate is in, change this back to 'release-signing'.
           signing-policy-slug: 'test-signing'
           github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: dist-signed
 
       - name: Upload signed installer
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' && secrets.SIGNPATH_API_TOKEN != ''
         uses: actions/upload-artifact@v4
         with:
-          name: PearUI-Setup
+          name: PearUI-Setup-signed
           path: dist-signed/*.exe
 
       # The Microsoft Store package. It stays unsigned: upload it to Partner Center, which signs it. A tagged build also attaches it to the
@@ -125,5 +146,7 @@ jobs:
         with:
           files: |
             dist-signed/PearUI-Setup-*.exe
+            dist/PearUI-Setup-*.exe
+            dist/PearUI-Portable-*.zip
             dist/PearUI-*.msix
           body_path: release-notes.md

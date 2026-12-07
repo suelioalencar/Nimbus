@@ -96,6 +96,13 @@ public class AppSettings
     public string NotificationStyle { get; set; } = "Sonoma";
     public bool MenuBarShowPrivacy { get; set; } = true;
 
+    // SnowAir integration
+    public bool SnowAirEnabled { get; set; } = true;
+    public bool SnowAirShowMenuButton { get; set; } = true;
+    public bool SnowAirAutoStart { get; set; } = true;
+    public string SnowAirExecutablePath { get; set; } = "";
+    public List<string> SnowAirPinnedTools { get; set; } = new() { "capture", "record", "ocr" };
+
     // macOS-style icons from macOSicons.com (each person uses their own free API key)
     /// <summary>"Original", "BigSur" (rounded-square tiles) or "WhiteSur" (the WhiteSur icon theme) for every app. New installs start with BigSur.</summary>
     public string IconStyle { get; set; } = "BigSur";
@@ -153,6 +160,9 @@ public class AppSettings
     public bool LauncherEnabled { get; set; } = true;
     public string LauncherHotkey { get; set; } = "Alt+Space";
     public bool LauncherSearchFiles { get; set; } = true;
+    public bool LauncherDoubleShift { get; set; } = true;
+    public bool LauncherShowPreview { get; set; } = true;
+    public double LauncherZoom { get; set; } = 0.1;
 
     // All Apps (Launchpad-style grid)
     public bool DockShowAllApps { get; set; } = true;
