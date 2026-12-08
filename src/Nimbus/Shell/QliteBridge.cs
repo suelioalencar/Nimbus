@@ -15,12 +15,29 @@ public static class QliteBridge
         {
             string bundled = Path.Combine(AppContext.BaseDirectory, "qlite", "qlite.exe");
             if (File.Exists(bundled)) return bundled;
-            string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "qlite", "qlite.exe");
-            return File.Exists(local) ? local : null;
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            foreach (var p in new[] { Path.Combine(appData, "Programs", "qlite", "qlite.exe"), Path.Combine(appData, "qlite", "qlite.exe") })
+                if (File.Exists(p)) return p;
+            return null;
         }
     }
 
     public static bool IsAvailable => ExecutablePath != null;
+
+    /// <summary>A qlite preview window is on screen.</summary>
+    public static bool IsOpen
+    {
+        get
+        {
+            try
+            {
+                foreach (var p in Process.GetProcessesByName("qlite"))
+                    using (p) if (p.MainWindowHandle != IntPtr.Zero) return true;
+            }
+            catch { }
+            return false;
+        }
+    }
 
     /// <summary>
     /// Opens (or, with <paramref name="toggle"/>, closes when the same file is already shown) the preview. An open qlite window

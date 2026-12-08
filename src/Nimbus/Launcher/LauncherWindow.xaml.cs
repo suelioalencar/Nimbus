@@ -201,8 +201,14 @@ public partial class LauncherWindow : Shell.OverlayWindow
         }
     }
 
+    /// <summary>A result was chosen with the arrow keys since the last typing: Space then previews it instead of typing a space.</summary>
+    private bool _pickedResult;
+    /// <summary>A qlite preview was opened from here: it follows the selected result.</summary>
+    private bool _qlitePreview;
+
     private void Query_TextChanged(object sender, TextChangedEventArgs e)
     {
+        _pickedResult = false;
         Placeholder.Visibility = Query.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         RunSearch();
     }
@@ -416,6 +422,12 @@ public partial class LauncherWindow : Shell.OverlayWindow
     // ---------- Preview & Window Geometry ----------
     private void Results_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_qlitePreview && Results.SelectedItem is SearchResult fr && (fr.FullPath ?? fr.RevealPath) is string fp
+            && (File.Exists(fp) || Directory.Exists(fp)))
+        {
+            if (Nimbus.Shell.QliteBridge.IsOpen) Nimbus.Shell.QliteBridge.Preview(fp, toggle: false);
+            else _qlitePreview = false;
+        }
         if (_suppressSelection) return;
         bool wasPreview = PreviewColumn.Visibility == Visibility.Visible;
         bool hasPreview = CanShowPreviewForSelection();
@@ -632,10 +644,12 @@ public partial class LauncherWindow : Shell.OverlayWindow
         switch (e.Key)
         {
             case Key.Down:
+                _pickedResult = true;
                 Move(1);
                 e.Handled = true;
                 break;
             case Key.Up:
+                _pickedResult = true;
                 Move(-1);
                 e.Handled = true;
                 break;
@@ -651,12 +665,13 @@ public partial class LauncherWindow : Shell.OverlayWindow
                 Cycle((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1);
                 e.Handled = true;
                 break;
-            case Key.Space when (Keyboard.Modifiers & ModifierKeys.Shift) != 0:
+            case Key.Space when _pickedResult || (Keyboard.Modifiers & ModifierKeys.Shift) != 0:
             case Key.Y when (Keyboard.Modifiers & ModifierKeys.Control) != 0:
                 // Quick Look on the selected file (Shift+Space or Ctrl+Y): plain Space still types into the search box.
                 if (Results.SelectedItem is SearchResult ql && (ql.FullPath ?? ql.RevealPath) is string qp
                     && (File.Exists(qp) || Directory.Exists(qp)))
                 {
+                    _qlitePreview = true;
                     if (!Nimbus.Shell.QliteBridge.Preview(qp))
                         try { new Nimbus.Shell.QuickLookWindow(qp, new System.Windows.Interop.WindowInteropHelper(this).Handle).ShowPreview(); } catch { }
                     e.Handled = true;
