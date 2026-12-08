@@ -102,6 +102,8 @@ public sealed class QuickLook : IDisposable
 
     private void Show(string path, IntPtr returnTo)
     {
+        // qlite (bundled) is the previewer; Nimbus's own window is only the fallback when it is missing.
+        if (QliteBridge.Preview(path)) return;
         try { _window?.Close(); } catch { }
         _window = new QuickLookWindow(path, returnTo);
         _window.Closed += (_, _) => _window = null;

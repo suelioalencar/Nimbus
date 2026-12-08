@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.IO;
 using System.Windows;
@@ -650,6 +650,17 @@ public partial class LauncherWindow : Shell.OverlayWindow
             case Key.Tab:
                 Cycle((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1);
                 e.Handled = true;
+                break;
+            case Key.Space when (Keyboard.Modifiers & ModifierKeys.Shift) != 0:
+            case Key.Y when (Keyboard.Modifiers & ModifierKeys.Control) != 0:
+                // Quick Look on the selected file (Shift+Space or Ctrl+Y): plain Space still types into the search box.
+                if (Results.SelectedItem is SearchResult ql && (ql.FullPath ?? ql.RevealPath) is string qp
+                    && (File.Exists(qp) || Directory.Exists(qp)))
+                {
+                    if (!Nimbus.Shell.QliteBridge.Preview(qp))
+                        try { new Nimbus.Shell.QuickLookWindow(qp, new System.Windows.Interop.WindowInteropHelper(this).Handle).ShowPreview(); } catch { }
+                    e.Handled = true;
+                }
                 break;
             case Key.Enter:
                 bool reveal = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
