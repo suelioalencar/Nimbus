@@ -188,7 +188,12 @@ public static class BackgroundAppManager
     /// <summary>Opens the app as a click on its tray icon would (its own flyout, placed at <paramref name="anchor"/>), else as before.</summary>
     public static void Open(BackgroundApp app, Win32.RECT anchor)
     {
-        try { if (TrayHost.Instance.Running && TrayHost.Instance.Click(app.ExePath, anchor)) return; } catch { }
+        try
+        {
+            if (TrayHost.Instance.Running
+                && (TrayHost.Instance.Click(app.ExePath, anchor) || TrayHost.Instance.ClickFamily(app.Family, anchor))) return;
+        }
+        catch { }
         Open(app);
     }
 

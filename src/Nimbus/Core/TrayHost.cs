@@ -290,9 +290,29 @@ public sealed class TrayHost
     /// Clicks the program's tray icon the way the taskbar does (left or right button), with its flyout anchored at
     /// <paramref name="anchor"/> (screen pixels, e.g. the icon on the bar). False when the program has no tray icon here.
     /// </summary>
-    public bool Click(string exePath, Win32.RECT anchor, bool right = false)
+    public bool Click(string exePath, Win32.RECT anchor, bool right = false) => Click(Find(exePath), anchor, right);
+
+    /// <summary>The tray icon of a Store app, by its package family (e.g. Microsoft.YourPhone_8wekyb3d8bbwe): its programs live in
+    /// ...\WindowsApps\Microsoft.YourPhone_&lt;version&gt;_&lt;arch&gt;__8wekyb3d8bbwe\.</summary>
+    public Icon FindByFamily(string family)
     {
-        var icon = Find(exePath);
+        if (string.IsNullOrEmpty(family)) return null;
+        int cut = family.LastIndexOf('_');
+        if (cut <= 0) return null;
+        string name = family[..cut], publisher = family[(cut + 1)..];
+        lock (_lock)
+        {
+            var matches = _icons.Where(i => i.ExePath != null && IsWindow(i.Hwnd)
+                && i.ExePath.Contains(@"\WindowsApps\" + name + "_", StringComparison.OrdinalIgnoreCase)
+                && i.ExePath.Contains("__" + publisher + "\\", StringComparison.OrdinalIgnoreCase)).ToList();
+            return matches.FirstOrDefault(i => !i.Hidden) ?? matches.FirstOrDefault();
+        }
+    }
+
+    public bool ClickFamily(string family, Win32.RECT anchor, bool right = false) => Click(FindByFamily(family), anchor, right);
+
+    private bool Click(Icon icon, Win32.RECT anchor, bool right)
+    {
         if (icon == null || icon.CallbackMessage == 0) return false;
         lock (_lock) _anchors[icon.ExePath] = anchor;
         try { Win32.AllowSetForegroundWindow((int)icon.Pid); } catch { }
