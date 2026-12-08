@@ -238,7 +238,7 @@ public sealed class TrayHost
             }
             _icons.RemoveAll(i => !IsWindow(i.Hwnd));
         }
-        if (changed) Changed?.Invoke();
+        if (changed) { Changed?.Invoke(); Dump(); }
     }
 
     /// <summary>Shell_NotifyIconGetRect: an icon pinned to the bar answers with its place on the bar; the rest is Explorer's business.</summary>
@@ -307,6 +307,44 @@ public sealed class TrayHost
             PostMessage(icon.Hwnd, icon.CallbackMessage, id, new IntPtr(right ? WM_RBUTTONDOWN : WM_LBUTTONDOWN));
             PostMessage(icon.Hwnd, icon.CallbackMessage, id, new IntPtr(right ? WM_RBUTTONUP : WM_LBUTTONUP));
         }
+        KeepFlyoutBelowBar(icon.Pid, anchor);
         return true;
+    }
+
+    /// <summary>
+    /// Apps place their flyout as if the taskbar were at the bottom, so with the bar at the top it opened partly under the bar
+    /// (OneDrive). For a moment after the click, the first window the app shows that reaches above the usable area is moved down to
+    /// just below the bar, keeping its left edge.
+    /// </summary>
+    private static void KeepFlyoutBelowBar(uint pid, Win32.RECT anchor)
+    {
+        var started = DateTime.UtcNow;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        timer.Tick += (_, _) =>
+        {
+            if ((DateTime.UtcNow - started).TotalMilliseconds > 2500) { timer.Stop(); return; }
+            IntPtr fg = Win32.GetForegroundWindow();
+            Win32.GetWindowThreadProcessId(fg, out uint fpid);
+            if (fpid != pid || !Win32.IsWindowVisible(fg) || !Win32.GetWindowRect(fg, out var r)) return;
+            var work = Win32.GetMonitorInfoFor(fg).rcWork;
+            if (r.Top >= work.Top) { timer.Stop(); return; }   // already clear of the bar
+            if (r.Height > work.Height) { timer.Stop(); return; }   // a real window, not a flyout
+            int y = work.Top + 6;
+            int x = Math.Clamp(r.Left, work.Left, Math.Max(work.Left, work.Right - r.Width));
+            Win32.SetWindowPos(fg, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010 /*NOSIZE|NOZORDER|NOACTIVATE*/);
+            timer.Stop();
+        };
+        timer.Start();
+    }
+
+    /// <summary>For troubleshooting: the icons Nimbus knows, written to tray-icons.txt in the data folder.</summary>
+    private void Dump()
+    {
+        try
+        {
+            var lines = Icons.Select(i => $"{i.ExePath} | id={i.Id} v={i.Version} msg=0x{i.CallbackMessage:X} hidden={i.Hidden} | {i.Tip}");
+            System.IO.File.WriteAllLines(System.IO.Path.Combine(SettingsStore.Folder, "tray-icons.txt"), lines);
+        }
+        catch { }
     }
 }
