@@ -91,8 +91,9 @@ public partial class MenuBarWindow : OverlayWindow
         SystemStatus.MediaChanged += OnMediaChanged;
         _ = SystemStatus.InitMediaAsync();
         BackgroundAppService.Instance.Changed += OnBackgroundChanged;
-        BackgroundAppService.PinsChanged += RebuildPinnedApps;
         BackgroundAppService.Instance.Start();
+        BackgroundAppManager.PinnedChanged += OnPinnedTrayChanged;
+        RebuildPinnedTrayButtons();
     }
 
     private void OnEfficiencyChanged() => _statusTimer.Interval = Efficiency.Interval(Poll.MenuBarStatus);
@@ -114,7 +115,7 @@ public partial class MenuBarWindow : OverlayWindow
         CompositionTarget.Rendering -= OnSlideFrame;
         SystemStatus.MediaChanged -= OnMediaChanged;
         BackgroundAppService.Instance.Changed -= OnBackgroundChanged;
-        BackgroundAppService.PinsChanged -= RebuildPinnedApps;
+        BackgroundAppManager.PinnedChanged -= OnPinnedTrayChanged;
         DisposeSnowAirItems();
         DisposeGlintWidgets();
         DisposeIsland();
@@ -874,45 +875,7 @@ public partial class MenuBarWindow : OverlayWindow
     {
         int n = BackgroundAppService.Instance.Apps.Count;
         BackgroundButton.ToolTip = n == 0 ? Loc.T("Background apps") : Loc.F("Background apps ({0})", n);
-        RebuildPinnedApps();
     });
-
-    // ---------- background apps pinned to the bar: an icon each, shown while the app is running ----------
-    private string _pinnedSignature;
-
-    private void RebuildPinnedApps()
-    {
-        var pins = SettingsStore.Current.PinnedBackgroundApps ?? new();
-        var shown = pins.Select(k => BackgroundAppService.Instance.Apps.FirstOrDefault(a => string.Equals(BackgroundAppService.KeyOf(a), k, StringComparison.OrdinalIgnoreCase)))
-            .Where(a => a != null).ToList();
-        string sig = string.Join("|", shown.Select(BackgroundAppService.KeyOf));
-        if (sig == _pinnedSignature) return;     // nothing changed: leave the icons alone
-        _pinnedSignature = sig;
-
-        PinnedAppsPanel.Children.Clear();
-        foreach (var app in shown)
-        {
-            var icon = new Image { Width = 16, Height = 16 };
-            RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
-            ShellIcons.LoadInto(icon, app.Target != null ? AppCatalog.Instance.IconFor(app.Target) ?? app.IconSource : app.IconSource, 48);
-            var button = new Button { Style = (Style)FindResource("BarButton"), Content = icon, ToolTip = app.Name };
-            var entry = app;
-            button.Click += (_, _) => BackgroundAppManager.Open(entry);
-            button.PreviewMouseRightButtonUp += (_, e) =>
-            {
-                e.Handled = true;
-                OpenMenu(button, Menu(
-                    Item("Open", () => BackgroundAppManager.Open(entry)),
-                    Item("Quit", () => { _ = Task.Run(() => BackgroundAppManager.Quit(entry)).ContinueWith(_ => BackgroundAppService.Instance.RefreshNow()); }),
-                    null,
-                    Item("Move Left", () => BackgroundAppService.MovePinned(entry, -1)),
-                    Item("Move Right", () => BackgroundAppService.MovePinned(entry, 1)),
-                    null,
-                    Item("Unpin from Menu Bar", () => BackgroundAppService.SetPinned(entry, false))));
-            };
-            PinnedAppsPanel.Children.Add(button);
-        }
-    }
 
     private void Background_Click(object sender, RoutedEventArgs e) => ToggleBarPopup(BackgroundButton, () => new BackgroundAppsPopup());
 

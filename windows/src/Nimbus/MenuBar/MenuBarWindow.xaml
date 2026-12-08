@@ -31,7 +31,6 @@
 
         <!-- ============ Right: status items + clock ============ -->
         <StackPanel x:Name="RightPanel" Grid.Column="1" Orientation="Horizontal" Margin="0,0,8,0">
-            <StackPanel x:Name="PinnedAppsPanel" Orientation="Horizontal"/>
             <Button x:Name="BackgroundButton" Style="{StaticResource BarButton}" Click="Background_Click" ToolTip="Background apps: open or quit apps running without a window">
                 <TextBlock Style="{StaticResource Icon}" Text="&#xE70E;" FontSize="14" RenderTransformOrigin="0.5,0.5">
                     <TextBlock.RenderTransform><RotateTransform x:Name="BackgroundArrowRotate" Angle="0"/></TextBlock.RenderTransform>

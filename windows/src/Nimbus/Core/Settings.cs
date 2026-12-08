@@ -14,6 +14,17 @@ public class PinnedApp
     public string ExePath { get; set; }
 }
 
+/// <summary>A background/tray app pinned to the menu bar: enough to rebuild a <see cref="BackgroundApp"/>.</summary>
+public class PinnedTrayApp
+{
+    public string Name { get; set; }
+    public string Target { get; set; }
+    public string IconSource { get; set; }
+    public string ExePath { get; set; }
+    public string Family { get; set; }
+    public bool IsApp { get; set; }
+}
+
 /// <summary>A folder in All Apps (Launchpad-style). Apps are referenced by their AppsFolder id.</summary>
 public class AppFolder
 {
@@ -222,8 +233,8 @@ public class AppSettings
     public List<string> AllAppsOrder { get; set; } = new();
     /// <summary>The order you gave the apps in the background-apps flyout.</summary>
     public List<string> BackgroundAppsOrder { get; set; } = new();
-    /// <summary>Background apps pinned to the menu bar as an icon of their own (the key is BackgroundAppService.KeyOf).</summary>
-    public List<string> PinnedBackgroundApps { get; set; } = new();
+    /// <summary>Background/tray apps pinned to the menu bar as icon buttons.</summary>
+    public List<PinnedTrayApp> PinnedTrayApps { get; set; } = new();
     public string AllAppsHotkey { get; set; } = "Alt+F1";
 
     // Desktop: Stage Manager & Hot Corners

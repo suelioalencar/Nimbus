@@ -181,10 +181,9 @@ public sealed class BackgroundAppsPopup : BarPopup
             menu.Items.Add(admin);
         }
         menu.Items.Add(quit);
-        var pin = new MenuItem { Header = BackgroundAppService.IsPinned(app) ? "Unpin from Menu Bar" : "Pin to Menu Bar" };
-        pin.Click += (_, _) => BackgroundAppService.SetPinned(app, !BackgroundAppService.IsPinned(app));
+        var pin = new MenuItem { Header = BackgroundAppManager.IsPinned(app) ? "Unpin from Menu Bar" : "Pin to Menu Bar" };
+        pin.Click += (_, _) => BackgroundAppManager.SetPinned(app, !BackgroundAppManager.IsPinned(app));
         menu.Items.Add(pin);
-        menu.Opened += (_, _) => pin.Header = BackgroundAppService.IsPinned(app) ? "Unpin from Menu Bar" : "Pin to Menu Bar";   // it may have changed since the tile was built
         var earlier = new MenuItem { Header = "Move Earlier" };
         earlier.Click += (_, _) => Move(app, -1);
         var later = new MenuItem { Header = "Move Later" };

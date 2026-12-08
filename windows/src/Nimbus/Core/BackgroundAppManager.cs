@@ -14,6 +14,28 @@ public sealed record BackgroundApp(string Name, string Target, string IconSource
 /// <summary>Finds programs that are running without a window, and stops them when the user asks.</summary>
 public static class BackgroundAppManager
 {
+    // ---------- pinned to the menu bar ----------
+    /// <summary>Raised (on the calling thread) after the set of pinned apps changed; every menu bar rebuilds its pinned buttons.</summary>
+    public static event Action PinnedChanged;
+
+    public static string KeyOf(BackgroundApp a) => a.Target ?? a.ExePath ?? a.Name;
+    private static string KeyOf(PinnedTrayApp a) => a.Target ?? a.ExePath ?? a.Name;
+
+    public static bool IsPinned(BackgroundApp app) =>
+        SettingsStore.Current.PinnedTrayApps?.Any(p => string.Equals(KeyOf(p), KeyOf(app), StringComparison.OrdinalIgnoreCase)) == true;
+
+    public static void SetPinned(BackgroundApp app, bool pinned)
+    {
+        var list = SettingsStore.Current.PinnedTrayApps ??= new();
+        list.RemoveAll(p => string.Equals(KeyOf(p), KeyOf(app), StringComparison.OrdinalIgnoreCase));
+        if (pinned)
+            list.Add(new PinnedTrayApp { Name = app.Name, Target = app.Target, IconSource = app.IconSource, ExePath = app.ExePath, Family = app.Family, IsApp = app.IsApp });
+        SettingsStore.Save(raiseEvent: false);
+        PinnedChanged?.Invoke();
+    }
+
+    public static BackgroundApp ToApp(PinnedTrayApp p) => new(p.Name, p.Target, p.IconSource, p.ExePath, p.Family, p.IsApp);
+
     private static readonly Dictionary<string, string> Descriptions = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Windows' own tray helpers that live in the Windows folder but that the user would expect in the list.</summary>
