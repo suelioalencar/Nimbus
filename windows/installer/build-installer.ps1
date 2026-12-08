@@ -68,7 +68,9 @@ if (-not $SkipSnowAir) {
 }
 
 # qlite (Space preview, with PDFium) goes to {app}\qlite. Taken from the local build in %LOCALAPPDATA%\qlite, if there is one.
-$qliteSrc = Join-Path $env:LOCALAPPDATA 'qlite'
+$qliteSrc = @((Join-Path $env:LOCALAPPDATA 'Programs\qlite'), (Join-Path $env:LOCALAPPDATA 'qlite')) |
+    Where-Object { Test-Path (Join-Path $_ 'qlite.exe') } | Select-Object -First 1
+if (-not $qliteSrc) { $qliteSrc = Join-Path $env:LOCALAPPDATA 'Programs\qlite' }
 if (Test-Path (Join-Path $qliteSrc 'qlite.exe')) {
     $qliteDir = Join-Path $publish 'qlite'
     New-Item -ItemType Directory -Force $qliteDir | Out-Null

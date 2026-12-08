@@ -103,7 +103,7 @@ public sealed class QuickLook : IDisposable
     private void Show(string path, IntPtr returnTo)
     {
         // qlite (bundled) is the previewer; Nimbus's own window is only the fallback when it is missing.
-        if (QliteBridge.Preview(path)) return;
+        if (QliteBridge.Preview(path)) { FollowExplorer(returnTo, path); return; }
         try { _window?.Close(); } catch { }
         _window = new QuickLookWindow(path, returnTo);
         _window.Closed += (_, _) => _window = null;
@@ -147,6 +147,61 @@ public sealed class QuickLook : IDisposable
             catch { }
         }
         return fallback;
+    }
+
+    private int _followId;
+
+    /// <summary>
+    /// While the qlite preview is open, the file under the cursor in that Explorer window is followed: moving with the arrow keys
+    /// (or clicking another file) switches the preview to it, like Quick Look on the Mac. Stops when the preview closes.
+    /// </summary>
+    private void FollowExplorer(IntPtr explorer, string shown)
+    {
+        if (Win32.GetClass(explorer) != "CabinetWClass") return;
+        int id = Interlocked.Increment(ref _followId);
+        var t = new Thread(() =>
+        {
+            string current = shown;
+            Thread.Sleep(800);   // give qlite time to show its window
+            while (id == _followId && Win32.IsWindow(explorer))
+            {
+                if (!QliteBridge.IsOpen) break;
+                try
+                {
+                    string now = ExplorerFocused(explorer);
+                    if (now != null && !string.Equals(now, current, StringComparison.OrdinalIgnoreCase))
+                    {
+                        current = now;
+                        QliteBridge.Preview(now, toggle: false);
+                    }
+                }
+                catch { }
+                Thread.Sleep(200);
+            }
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    /// <summary>The item with the keyboard focus in an Explorer window (it moves with the arrow keys), else the first selected one.</summary>
+    private static string ExplorerFocused(IntPtr window)
+    {
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+        foreach (dynamic w in shell.Windows())
+        {
+            try
+            {
+                if ((long)w.HWND != window.ToInt64()) continue;
+                dynamic doc = w.Document;
+                dynamic selected = doc.SelectedItems();
+                if (selected.Count == 0) return null;   // nothing selected: keep the current preview
+                try { string f = doc.FocusedItem?.Path; if (!string.IsNullOrEmpty(f)) return f; } catch { }
+                return (string)selected.Item(0).Path;
+            }
+            catch { }
+        }
+        return null;
     }
 
     /// <summary>Every selected item of an Explorer window (empty when none).</summary>
