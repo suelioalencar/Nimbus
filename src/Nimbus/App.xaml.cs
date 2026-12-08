@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
@@ -179,6 +179,7 @@ public partial class App : Application
         Guard("glass check", () => _glassApplied = Backdrop.BlurAvailable);
         Guard("popups", CreatePopups);
         Guard("tray icon", CreateTray);
+        Guard("tray host", () => { if (SettingsStore.Current.TrayHostEnabled) TrayHost.Instance.Start(); });
         Guard("hot corners", () =>
         {
             _hotCorners = new Shell.HotCorners { Interval = Efficiency.Interval(Poll.HotCorners) };
@@ -755,6 +756,7 @@ public partial class App : Application
         try { Widgets.WidgetHost.Instance.Stop(); } catch { }
         try { Shell.CursorFinder.Instance.Stop(); } catch { }
         try { Shell.QuickLook.Instance.Stop(); } catch { }
+        try { TrayHost.Instance.Stop(); } catch { }
         try { Shell.AppSwitcher.Instance.Stop(); } catch { }   // Alt+Tab is Windows' own again
         try { MenuBar.NotificationBanners.Stop(); Core.NotificationService.RestoreBanners(); } catch { }   // Windows' banners come back
         try { Shell.MacContextMenu.Instance.Stop(); } catch { }

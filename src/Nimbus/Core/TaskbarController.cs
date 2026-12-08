@@ -22,7 +22,7 @@ public static class TaskbarController
 
     private static IEnumerable<IntPtr> TaskbarWindows()
     {
-        var main = Win32.FindWindow("Shell_TrayWnd", null);
+        var main = TrayHost.ExplorerTray();
         if (main != IntPtr.Zero) yield return main;
         IntPtr after = IntPtr.Zero;
         while ((after = Win32.FindWindowEx(IntPtr.Zero, after, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
@@ -31,7 +31,7 @@ public static class TaskbarController
 
     private static int GetState()
     {
-        var abd = new Win32.APPBARDATA { cbSize = Marshal.SizeOf<Win32.APPBARDATA>(), hWnd = Win32.FindWindow("Shell_TrayWnd", null) };
+        var abd = new Win32.APPBARDATA { cbSize = Marshal.SizeOf<Win32.APPBARDATA>(), hWnd = TrayHost.ExplorerTray() };
         return (int)Win32.SHAppBarMessage(Win32.ABM_GETSTATE, ref abd).ToInt64();
     }
 
@@ -40,7 +40,7 @@ public static class TaskbarController
         var abd = new Win32.APPBARDATA
         {
             cbSize = Marshal.SizeOf<Win32.APPBARDATA>(),
-            hWnd = Win32.FindWindow("Shell_TrayWnd", null),
+            hWnd = TrayHost.ExplorerTray(),
             lParam = (IntPtr)state,
         };
         Win32.SHAppBarMessage(Win32.ABM_SETSTATE, ref abd);

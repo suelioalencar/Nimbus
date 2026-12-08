@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using Nimbus.Native;
 using Nimbus.Shell;
@@ -172,6 +172,8 @@ public class AppSettings
     public bool ShakeToFindCursor { get; set; }   // off unless the user turns it on
     /// <summary>Press Space on a selected file in File Explorer or on the desktop to preview it.</summary>
     public bool QuickLook { get; set; } = true;
+    /// <summary>Nimbus receives the tray icons (passing them on to Explorer), so a pinned tray app opens its own flyout.</summary>
+    public bool TrayHostEnabled { get; set; } = true;
     /// <summary>Alt+Tab shows the macOS app switcher (one icon per app) instead of the Windows window switcher.</summary>
     public bool MacAppSwitcher { get; set; } = false;
     /// <summary>Ctrl+Shift+Esc opens Activity Monitor (Nimbus's own) instead of the Windows Task Manager.</summary>

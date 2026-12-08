@@ -29,7 +29,13 @@ public partial class MenuBarWindow
             RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
             ShellIcons.LoadInto(icon, app.Target != null ? AppCatalog.Instance.IconFor(app.Target) ?? app.IconSource : app.IconSource, 32);
             var button = new Button { Style = (Style)FindResource("BarButton"), Content = icon, ToolTip = app.Name };
-            button.Click += (_, _) => BackgroundAppManager.Open(app);
+            button.Click += (_, _) =>
+            {
+                // The button's place on screen (pixels): the app's flyout opens right under it.
+                var tl = button.PointToScreen(new Point(0, 0));
+                var br = button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight));
+                BackgroundAppManager.Open(app, new Win32.RECT((int)tl.X, (int)tl.Y, (int)br.X, (int)br.Y));
+            };
             button.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(button, PinnedTrayMenu(app)); };
             _pinnedTray.Add((BackgroundAppManager.KeyOf(app), button));
         }

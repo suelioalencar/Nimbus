@@ -185,6 +185,13 @@ public static class BackgroundAppManager
     /// an app from the Start menu opens through its Start menu entry; anything else is started again (most tray programs
     /// are single-instance and show their window when started a second time).
     /// </summary>
+    /// <summary>Opens the app as a click on its tray icon would (its own flyout, placed at <paramref name="anchor"/>), else as before.</summary>
+    public static void Open(BackgroundApp app, Win32.RECT anchor)
+    {
+        try { if (TrayHost.Instance.Running && TrayHost.Instance.Click(app.ExePath, anchor)) return; } catch { }
+        Open(app);
+    }
+
     public static void Open(BackgroundApp app)
     {
         try
