@@ -28,7 +28,7 @@ public partial class MenuBarWindow
             var icon = new Image { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
             RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
             ShellIcons.LoadInto(icon, app.Target != null ? AppCatalog.Instance.IconFor(app.Target) ?? app.IconSource : app.IconSource, 32);
-            var button = new Button { Style = (Style)FindResource("BarButton"), Content = icon, ToolTip = app.Name };
+            var button = new Button { Style = (Style)FindResource("BarButton"), Content = icon, ToolTip = app.Name + Environment.NewLine + "Shift+right-click: Unpin" };
             button.Click += (_, _) =>
             {
                 // The button's place on screen (pixels): the app's flyout opens right under it.
@@ -36,7 +36,20 @@ public partial class MenuBarWindow
                 var br = button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight));
                 BackgroundAppManager.Open(app, new Win32.RECT((int)tl.X, (int)tl.Y, (int)br.X, (int)br.Y));
             };
-            button.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(button, PinnedTrayMenu(app)); };
+            button.PreviewMouseRightButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                // Right-click shows the app's own tray menu, as on the Windows taskbar. Shift+right-click (or an app with no tray
+                // icon right now) shows Nimbus's menu: Unpin, Quit.
+                if ((Keyboard.Modifiers & ModifierKeys.Shift) == 0 && TrayHost.Instance.Running)
+                {
+                    var tl = button.PointToScreen(new Point(0, 0));
+                    var br = button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight));
+                    var rect = new Win32.RECT((int)tl.X, (int)tl.Y, (int)br.X, (int)br.Y);
+                    if (TrayHost.Instance.Click(app.ExePath, rect, right: true) || TrayHost.Instance.ClickFamily(app.Family, rect, right: true)) return;
+                }
+                OpenMenu(button, PinnedTrayMenu(app));
+            };
             _pinnedTray.Add((BackgroundAppManager.KeyOf(app), button));
         }
         PlacePinnedTrayButtons();
