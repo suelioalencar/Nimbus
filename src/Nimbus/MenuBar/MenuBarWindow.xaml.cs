@@ -92,6 +92,8 @@ public partial class MenuBarWindow : OverlayWindow
         _ = SystemStatus.InitMediaAsync();
         BackgroundAppService.Instance.Changed += OnBackgroundChanged;
         BackgroundAppService.Instance.Start();
+        BackgroundAppManager.PinnedChanged += OnPinnedTrayChanged;
+        RebuildPinnedTrayButtons();
     }
 
     private void OnEfficiencyChanged() => _statusTimer.Interval = Efficiency.Interval(Poll.MenuBarStatus);
@@ -112,6 +114,7 @@ public partial class MenuBarWindow : OverlayWindow
         CompositionTarget.Rendering -= OnSlideFrame;
         SystemStatus.MediaChanged -= OnMediaChanged;
         BackgroundAppService.Instance.Changed -= OnBackgroundChanged;
+        BackgroundAppManager.PinnedChanged -= OnPinnedTrayChanged;
         DisposeSnowAirItems();
         DisposeGlintWidgets();
         DisposeIsland();

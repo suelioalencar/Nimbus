@@ -99,6 +99,7 @@ public partial class MenuBarWindow
         panel.Insert(pos++, _overflowButton);
         foreach (var i in ordered) if (!hidden.Contains(i.Key)) panel.Insert(pos++, i.Button);
         UpdateOverflowButton();
+        PlacePinnedTrayButtons();
     }
 
     /// <summary>The button for the hidden items shows only while one of them has something to show (a microphone item, say, only exists while it is in use).</summary>
