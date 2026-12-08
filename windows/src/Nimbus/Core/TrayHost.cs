@@ -136,7 +136,23 @@ public sealed class TrayHost
         _keepFirst.Start();
 
         // Every program re-adds its tray icon when it hears "TaskbarCreated": that is how Nimbus learns the icons already there.
+        AnnounceTaskbar();
+    }
+
+    /// <summary>
+    /// "TaskbarCreated" to every top-level window, and also to the message-only windows: many tray icons (Phone Link, Electron apps…)
+    /// belong to a message-only window, which a broadcast never reaches.
+    /// </summary>
+    private static void AnnounceTaskbar()
+    {
         SendNotifyMessage(HWND_BROADCAST, TaskbarCreated, IntPtr.Zero, IntPtr.Zero);
+        IntPtr h = IntPtr.Zero;
+        int n = 0;
+        while ((h = FindWindowEx(new IntPtr(-3) /*HWND_MESSAGE*/, h, null, null)) != IntPtr.Zero && n++ < 2000)
+        {
+            Win32.GetWindowThreadProcessId(h, out uint pid);
+            if (pid != (uint)Environment.ProcessId) PostMessage(h, TaskbarCreated, IntPtr.Zero, IntPtr.Zero);
+        }
     }
 
     public void Stop()
@@ -147,7 +163,7 @@ public sealed class TrayHost
         _hwnd = IntPtr.Zero;
         lock (_lock) _icons.Clear();
         // Let every program register its icon with Explorer again (it already has them, so nothing changes for it).
-        SendNotifyMessage(HWND_BROADCAST, TaskbarCreated, IntPtr.Zero, IntPtr.Zero);
+        AnnounceTaskbar();
     }
 
     private void KeepFirst()
