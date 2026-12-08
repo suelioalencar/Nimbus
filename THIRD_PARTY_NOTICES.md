@@ -39,3 +39,8 @@ source-available for personal use and requires attribution. The same terms apply
 
 Nimbus uses NuGet packages such as Ical.Net (MIT) and the .NET runtime (MIT). WhiteSur icon names and pictures are loaded at
 run time from the WhiteSur icon theme (GPL-3.0) and are not part of this repository.
+
+## qlite
+
+File preview (Space). Based on https://github.com/DavidMoffatt-web/qlite, with an added "Open" button. Bundled with PDFium (pdfium.dll). See qlite\LICENSE.txt and qlite\THIRD-PARTY-NOTICES.txt in the install folder.
+

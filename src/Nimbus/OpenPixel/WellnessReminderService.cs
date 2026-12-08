@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Nimbus.Core;
@@ -88,9 +88,13 @@ public sealed class WellnessReminderService
         _timer.Stop();
     }
 
+    /// <summary>Time between two reminders in the island: several falling due together are spread out, never shown back to back.</summary>
+    private static readonly TimeSpan Gap = TimeSpan.FromMinutes(5);
+
     public void ResetSchedules()
     {
         DateTime now = DateTime.Now;
+        int overdue = 0;
         foreach (var def in Definitions)
         {
             int interval = GetConfiguredInterval(def.Id);
@@ -100,7 +104,7 @@ public sealed class WellnessReminderService
                 // Pick up where the last run left off (a saved time within one interval from now); otherwise start a fresh countdown.
                 var saved = SettingsStore.Current.WellnessNextDue;
                 _nextDue[def.Id] = saved != null && saved.TryGetValue(def.Id, out var d) && d <= now.AddMinutes(interval)
-                    ? (d < now ? now.AddSeconds(30) : d)
+                    ? (d < now ? now.AddSeconds(30) + Gap * overdue++ : d)
                     : now.AddMinutes(interval);
             }
             else
@@ -208,7 +212,7 @@ public sealed class WellnessReminderService
         {
             var next = _queue[0];
             _queue.RemoveAt(0);
-            _nextShowAt = now.AddSeconds(20);   // the island shows a reminder for about 12 s
+            _nextShowAt = now + Gap;   // the next reminder waits a few minutes, not just until this one leaves the island
             AlertTriggered?.Invoke(next);
         }
     }

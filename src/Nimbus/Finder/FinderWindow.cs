@@ -1092,6 +1092,7 @@ internal sealed class FinderWindow : Window
     {
         var it = Selected.FirstOrDefault();
         if (it == null || it.IsDrive) return;
+        if (Nimbus.Shell.QliteBridge.Preview(it.Path)) return;
         try { new QuickLookWindow(it.Path, Handle).ShowPreview(); } catch { }
     }
 

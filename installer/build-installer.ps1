@@ -1,4 +1,4 @@
-# Builds the Nimbus installer: dist\Nimbus-Setup-<version>.exe
+﻿# Builds the Nimbus installer: dist\Nimbus-Setup-<version>.exe
 #
 # Needs: .NET 10 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup). The GitHub release workflow runs this.
 #
@@ -65,6 +65,17 @@ if (-not $SkipSnowAir) {
     New-Item -ItemType Directory -Force -Path $snowDir | Out-Null
     Copy-Item $cached (Join-Path $snowDir 'SnowAir-Lite.exe') -Force
     Write-Host "Bundled SnowAir Lite into $snowDir" -ForegroundColor Green
+}
+
+# qlite (Space preview, with PDFium) goes to {app}\qlite. Taken from the local build in %LOCALAPPDATA%\qlite, if there is one.
+$qliteSrc = Join-Path $env:LOCALAPPDATA 'qlite'
+if (Test-Path (Join-Path $qliteSrc 'qlite.exe')) {
+    $qliteDir = Join-Path $publish 'qlite'
+    New-Item -ItemType Directory -Force $qliteDir | Out-Null
+    Get-ChildItem $qliteSrc -File | Copy-Item -Destination $qliteDir -Force
+    Write-Host "Bundled qlite into $qliteDir" -ForegroundColor Green
+} else {
+    Write-Warning 'qlite not found in %LOCALAPPDATA%\qlite: the installer will use Nimbus''s own preview.'
 }
 
 & $iscc "/DAppVersion=$Version" "/DAppVersionNumeric=$($Version.Split('-')[0])" "/DSourceDir=$publish" (Join-Path $root 'installer\Nimbus.iss')

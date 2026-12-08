@@ -1,4 +1,4 @@
-; Nimbus installer (Inno Setup 6). Built by installer\build-installer.ps1 / the GitHub release workflow.
+﻿; Nimbus installer (Inno Setup 6). Built by installer\build-installer.ps1 / the GitHub release workflow.
 ;   ISCC.exe /DAppVersion=1.0.0 /DSourceDir=..\dist\publish Nimbus.iss
 
 #ifndef AppVersion
@@ -118,7 +118,7 @@ begin
   SnowAirWindow := FindWindowByClassName('SnowAirInstance');
   if SnowAirWindow <> 0 then PostMessage(SnowAirWindow, $800C, 0, 0);   // SnowAir's own quit message (WM_APP + 12)
   Sleep(2500);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Nimbus.exe /IM PearUI.exe /IM SnowAir-Lite.exe /IM SnowAir.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Nimbus.exe /IM PearUI.exe /IM SnowAir-Lite.exe /IM SnowAir.exe /IM qlite.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(500);
 end;
 
