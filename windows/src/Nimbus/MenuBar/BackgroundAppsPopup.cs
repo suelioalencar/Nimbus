@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -165,7 +165,12 @@ public sealed class BackgroundAppsPopup : BarPopup
         };
         tile.MouseEnter += (_, _) => { tile.SetResourceReference(Border.BackgroundProperty, "Brush.Hover"); x.Visibility = Visibility.Visible; };
         tile.MouseLeave += (_, _) => { tile.Background = Brushes.Transparent; x.Visibility = Visibility.Collapsed; };
-        tile.MouseLeftButtonUp += (_, _) => { BackgroundAppManager.Open(app); CloseMenu(); };
+        tile.MouseLeftButtonUp += (_, _) =>
+        {
+            Win32.GetCursorPos(out var p);
+            CloseMenu();
+            BackgroundAppManager.Open(app, new Win32.RECT(p.X - 8, p.Y - 8, p.X + 8, p.Y + 8));
+        };
 
         var menu = new ContextMenu();
         var open = new MenuItem { Header = "Open" };
