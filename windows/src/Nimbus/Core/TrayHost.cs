@@ -311,8 +311,28 @@ public sealed class TrayHost
 
     public bool ClickFamily(string family, Win32.RECT anchor, bool right = false) => Click(FindByFamily(family), anchor, right);
 
+    private static void Log(string line)
+    {
+        try { System.IO.File.AppendAllText(System.IO.Path.Combine(SettingsStore.Folder, "tray-clicks.log"), $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}"); }
+        catch { }
+    }
+
     private bool Click(Icon icon, Win32.RECT anchor, bool right)
     {
+        Log(icon == null ? "click: no tray icon" : $"click: {icon.ExePath} id={icon.Id} v={icon.Version} msg=0x{icon.CallbackMessage:X} hwndAlive={IsWindow(icon.Hwnd)} anchor={anchor.Left},{anchor.Top},{anchor.Right},{anchor.Bottom}");
+        if (icon != null)
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            t.Tick += (_, _) =>
+            {
+                t.Stop();
+                IntPtr fg = Win32.GetForegroundWindow();
+                Win32.GetWindowThreadProcessId(fg, out uint fp);
+                Win32.GetWindowRect(fg, out var r);
+                Log($"  after 0.7 s: foreground pid={fp} (icon pid={icon.Pid}) class={Win32.GetClass(fg)} rect={r.Left},{r.Top} {r.Width}x{r.Height}");
+            };
+            t.Start();
+        }
         if (icon == null || icon.CallbackMessage == 0) return false;
         lock (_lock) _anchors[icon.ExePath] = anchor;
         try { Win32.AllowSetForegroundWindow((int)icon.Pid); } catch { }

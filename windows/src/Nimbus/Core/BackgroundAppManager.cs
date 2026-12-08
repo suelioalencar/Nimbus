@@ -194,6 +194,7 @@ public static class BackgroundAppManager
                 && (TrayHost.Instance.Click(app.ExePath, anchor) || TrayHost.Instance.ClickFamily(app.Family, anchor))) return;
         }
         catch { }
+        try { System.IO.File.AppendAllText(System.IO.Path.Combine(SettingsStore.Folder, "tray-clicks.log"), $"{DateTime.Now:HH:mm:ss.fff} open as app: {app.Name} exe={app.ExePath} family={app.Family} hostRunning={TrayHost.Instance.Running}{Environment.NewLine}"); } catch { }
         Open(app);
     }
 
