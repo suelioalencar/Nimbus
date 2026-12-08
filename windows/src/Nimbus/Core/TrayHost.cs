@@ -337,7 +337,7 @@ public sealed class TrayHost
         lock (_lock) _anchors[icon.ExePath] = anchor;
         try { Win32.AllowSetForegroundWindow((int)icon.Pid); } catch { }
 
-        int x = (anchor.Left + anchor.Right) / 2, y = anchor.Bottom;
+        int x = (anchor.Left + anchor.Right) / 2, y = (anchor.Top + anchor.Bottom) / 2;
         if (icon.Version >= 4)
         {
             // NOTIFYICON_VERSION_4: wParam = where (x, y), lParam = event | icon id << 16.
