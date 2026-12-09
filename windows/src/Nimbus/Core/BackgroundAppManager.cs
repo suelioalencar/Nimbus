@@ -55,6 +55,7 @@ public static class BackgroundAppManager
     {
         var result = FindInstalled(snap, running);
         try { result.AddRange(FindOther(result, running)); } catch { }
+        try { result.AddRange(FindTray(result)); } catch { }
         // An "app" (as opposed to a background service): it has a Start menu entry, or a tray icon of its own (Electron apps such as
         // Discord, which start through an updater and have no entry that points at the program itself), or it lives in the folder of
         // an app that has a Start menu entry (Discord's app-1.2.3 folder next to its updater).
@@ -161,6 +162,44 @@ public static class BackgroundAppManager
             finally { p.Dispose(); }
         }
         return found.Values.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    /// <summary>
+    /// Programs with an icon in the notification area that are not listed yet because they also have a window on screen
+    /// (ZapFast, Teams, Chrome): Windows shows their tray icon anyway, so the menu bar does too.
+    /// </summary>
+    private static List<BackgroundApp> FindTray(List<BackgroundApp> listed)
+    {
+        var result = new List<BackgroundApp>();
+        if (!TrayHost.Instance.Running) return result;
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
+        string own = Environment.ProcessPath;
+        foreach (var icon in TrayHost.Instance.Icons)
+        {
+            try
+            {
+                string path = icon.ExePath;
+                if (path == null || icon.Hidden) continue;
+                string file = Path.GetFileName(path);
+                if (path.StartsWith(windows, StringComparison.OrdinalIgnoreCase) && !SystemAllow.Contains(file)) continue;
+                if (path.Equals(own, StringComparison.OrdinalIgnoreCase) || NeverList.Contains(file)) continue;
+                if (listed.Any(l => l.ExePath != null && TrayActivator.SameProgram(l.ExePath, path))) continue;
+                if (result.Any(l => TrayActivator.SameProgram(l.ExePath, path))) continue;
+                string family = WindowTracker.PackageFamilyFromPath(path);
+                if (family != null && listed.Any(l => string.Equals(l.Family, family, StringComparison.OrdinalIgnoreCase))) continue;
+
+                var entry = AppCatalog.Instance.Apps.FirstOrDefault(a =>
+                {
+                    string exe = a.ExePath ?? AppCatalog.ResolveAppsFolderPath(a.Aumid);
+                    return exe != null && TrayActivator.SameProgram(path, exe);
+                });
+                result.Add(entry != null
+                    ? new BackgroundApp(entry.Name, entry.Target, entry.IconSource, path, family, true)
+                    : new BackgroundApp(Describe(path), null, path, path, family, true));
+            }
+            catch { }
+        }
+        return result.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
     /// <summary>The name the program calls itself ("Windows Security notification icon"), or its file name.</summary>

@@ -21,6 +21,7 @@ public sealed class BackgroundAppService
     public void Start()
     {
         if (Interlocked.Exchange(ref _started, 1) == 1) return;
+        TrayHost.Instance.Changed += RefreshNow;   // a tray icon came or went
         _ = Task.Run(Loop);
     }
 
