@@ -26,7 +26,7 @@ public sealed class UniversalFileIndex
     private const byte FlagNoise = 2;
     private const int FreshCap = 20_000;
     private const int CacheFreshHours = 6;
-    private static readonly byte[] CacheMagic = "PUIDX01"u8.ToArray();
+    private static readonly byte[] CacheMagic = "PUIDX02"u8.ToArray();
 
     private static readonly string CacheFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -753,7 +753,9 @@ public sealed class UniversalFileIndex
             RecurseSubdirectories = false,
             IgnoreInaccessible = true,
             ReturnSpecialDirectories = false,
-            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Offline
+            // OneDrive (Files On-Demand) marks every file and folder as a reparse point and online-only files as offline, so
+            // nothing is skipped by attribute: only folder links (junctions, symlinks) are left out, below, to avoid loops.
+            AttributesToSkip = 0
         };
 
         try
@@ -783,9 +785,10 @@ public sealed class UniversalFileIndex
             {
                 ShouldIncludePredicate = (ref FileSystemEntry entry) =>
                 {
-                    if ((entry.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
-                        return false;
-                    if (entry.IsDirectory && SkippedDirs.Contains(entry.FileName.ToString()))
+                    if (!entry.IsDirectory) return true;
+                    string name = entry.FileName.ToString();
+                    if (SkippedDirs.Contains(name)) return false;
+                    if ((entry.Attributes & FileAttributes.ReparsePoint) != 0 && IsFolderLink(BuildFullPath(dir, name)))
                         return false;
                     return true;
                 }
@@ -798,6 +801,16 @@ public sealed class UniversalFileIndex
 
         subDirs = subs;
         return items;
+    }
+
+    /// <summary>
+    /// A folder that points somewhere else (junction, symbolic link, mount point), as opposed to a OneDrive placeholder folder,
+    /// which is also a reparse point but holds its own files.
+    /// </summary>
+    private static bool IsFolderLink(string path)
+    {
+        try { return new DirectoryInfo(path).LinkTarget != null; }
+        catch { return true; }
     }
 
     private static bool IsNoisyFileName(string name)
@@ -909,7 +922,7 @@ public sealed class UniversalFileIndex
             if (isDir)
             {
                 var di = new DirectoryInfo(fullPath);
-                if ((di.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) return;
+                if ((di.Attributes & FileAttributes.ReparsePoint) != 0 && IsFolderLink(fullPath)) return;
                 isNoise = (di.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0 || NoiseDirs.Contains(name);
                 if (di.LastWriteTimeUtc > DateTime.UnixEpoch)
                     modUnix = new DateTimeOffset(di.LastWriteTimeUtc).ToUnixTimeSeconds();
@@ -917,7 +930,6 @@ public sealed class UniversalFileIndex
             else
             {
                 var fi = new FileInfo(fullPath);
-                if ((fi.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) return;
                 size = fi.Length;
                 isNoise = (fi.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0 || IsNoisyFileName(name);
                 if (fi.LastWriteTimeUtc > DateTime.UnixEpoch)
