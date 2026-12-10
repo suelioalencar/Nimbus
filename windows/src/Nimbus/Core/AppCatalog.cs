@@ -32,13 +32,59 @@ public sealed class AppCatalog
 
     private static readonly string[] SkipExtensions = { ".url", ".chm", ".txt", ".html", ".htm", ".pdf", ".rtf", ".msc" };
 
+    private DateTime _loadedAtUtc = DateTime.MinValue;
+    private readonly List<FileSystemWatcher> _watchers = new();
+    private Timer _reloadSoon;
+
+    /// <summary>
+    /// Reads the list again a few seconds after a shortcut is added, removed or renamed in either Start menu folder, so apps
+    /// installed (or uninstalled) while Nimbus runs show up without restarting it.
+    /// </summary>
+    public void StartWatching()
+    {
+        lock (_watchers)
+        {
+            if (_watchers.Count > 0) return;
+            _reloadSoon = new Timer(_ => _ = LoadAsync(), null, Timeout.Infinite, Timeout.Infinite);
+            foreach (var root in new[]
+                     {
+                         Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                         Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+                     })
+            {
+                try
+                {
+                    if (!Directory.Exists(root)) continue;
+                    var w = new FileSystemWatcher(root)
+                    {
+                        IncludeSubdirectories = true,
+                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
+                    };
+                    w.Created += (_, _) => _reloadSoon.Change(3000, Timeout.Infinite);
+                    w.Deleted += (_, _) => _reloadSoon.Change(3000, Timeout.Infinite);
+                    w.Changed += (_, _) => _reloadSoon.Change(3000, Timeout.Infinite);
+                    w.Renamed += (_, _) => _reloadSoon.Change(3000, Timeout.Infinite);
+                    w.EnableRaisingEvents = true;
+                    _watchers.Add(w);
+                }
+                catch { }
+            }
+        }
+    }
+
+    /// <summary>Reads the list again when the last read is older than <paramref name="maxAge"/> (Store apps leave no shortcut to watch).</summary>
+    public void RefreshIfStale(TimeSpan maxAge)
+    {
+        if (DateTime.UtcNow - _loadedAtUtc > maxAge) _ = LoadAsync();
+    }
+
     public Task LoadAsync()
     {
         if (_loading != null && !_loading.IsCompleted) return _loading;
         var tcs = new TaskCompletionSource();
         var t = new Thread(() =>
         {
-            try { _apps = Enumerate(); }
+            try { _apps = Enumerate(); _loadedAtUtc = DateTime.UtcNow; }
             catch { }
             finally { tcs.TrySetResult(); }
         }) { IsBackground = true, Name = "Nimbus.AppCatalog" };

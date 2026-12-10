@@ -160,6 +160,7 @@ public partial class App : Application
         Guard("app list", () =>
         {
             _ = AppCatalog.Instance.LoadAsync();
+            AppCatalog.Instance.StartWatching();
             AppCatalog.Instance.Loaded += () => Dispatcher.BeginInvoke(() => WindowTracker.Instance.Refresh());
             // Warm every icon in the background so the Dock, All Apps and search show them instantly.
             ShellIcons.Prefetch(SettingsStore.Current.PinnedApps.Select(p => AppCatalog.Instance.IconFor(p.Target)), ShellIcons.PixelsFor(SettingsStore.Current.DockMagnifiedSize * 1.25));
