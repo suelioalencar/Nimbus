@@ -509,7 +509,9 @@ public partial class SettingsWindow : Shell.OverlayWindow
     private void RefreshIndexStats()
     {
         var index = Nimbus.Launcher.UniversalFileIndex.Instance;
-        IndexStatsText.Text = index.IsIndexing
+        IndexStatsText.Text = index.UsingEverything
+            ? "Using Everything's index (no index of its own while Everything runs)"
+            : index.IsIndexing
             ? "Indexing…"
             : index.TotalIndexedCount > 0
                 ? $"{index.TotalIndexedCount:N0} files indexed"
