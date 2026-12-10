@@ -777,6 +777,18 @@ public partial class LauncherWindow : Shell.OverlayWindow
         revealItem.Click += (_, _) => ExecuteSelected(reveal: true);
         menu.Items.Add(revealItem);
 
+        if (item.App is AppEntry app)
+        {
+            string adminExe = Launch.AdminExe(app.ExePath, app.Aumid);
+            var adminItem = new MenuItem { Header = Loc.T("Run as administrator"), IsEnabled = adminExe != null };
+            adminItem.Click += (_, _) => { HideLauncher(); Query.Clear(); Launch.RunAsAdmin(adminExe); };
+            menu.Items.Add(adminItem);
+
+            var uninstallItem = new MenuItem { Header = Loc.T("Uninstall") + "…" };
+            uninstallItem.Click += (_, _) => { HideLauncher(); Query.Clear(); AppUninstaller.Uninstall(app); };
+            menu.Items.Add(uninstallItem);
+        }
+
         var previewItem = new MenuItem { Header = "Toggle Preview", IsChecked = SettingsStore.Current.LauncherShowPreview };
         previewItem.Click += (_, _) => TogglePreview();
         menu.Items.Add(previewItem);
