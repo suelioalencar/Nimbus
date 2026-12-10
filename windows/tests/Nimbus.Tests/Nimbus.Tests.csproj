@@ -32,6 +32,7 @@
     <Compile Include="..\..\src\Nimbus\Core\EfficiencyPolicy.cs" Link="Linked\EfficiencyPolicy.cs" />
     <Compile Include="..\..\src\Nimbus\Core\InputSourceLabel.cs" Link="Linked\InputSourceLabel.cs" />
     <Compile Include="..\..\src\Nimbus\Launcher\UniversalQuery.cs" Link="Linked\UniversalQuery.cs" />
+    <Compile Include="..\..\src\Nimbus\Launcher\FileIndexStore.cs" Link="Linked\FileIndexStore.cs" />
   </ItemGroup>
 
   <!-- The language tables are plain dictionaries (Loc.cs itself needs WPF and SettingsStore, so it stays out). -->

@@ -249,10 +249,29 @@ public sealed class UniversalQuery
         return false;
     }
 
+    /// <summary>True when the span <c>ScoreMatch</c> looks at the parent folder at all (path terms or in:/path: filters),
+    /// so a caller can skip building it.</summary>
+    public bool NeedsParent =>
+        _inPaths.Count > 0 || _negInPaths.Count > 0 || _pathTerms.Count > 0 || _negPathTerms.Count > 0;
+
     public int ScoreMatch(
         string name,
         string nameLower,
         string parentLower,
+        bool isDir,
+        bool isNoise,
+        long sizeBytes,
+        long modifiedUnixSeconds,
+        uint nameMask,
+        bool allowFuzzy) =>
+        ScoreMatch(name.AsSpan(), nameLower.AsSpan(), parentLower.AsSpan(), isDir, isNoise, sizeBytes, modifiedUnixSeconds, nameMask, allowFuzzy);
+
+    /// <summary>Same scoring as the string overload, on spans (no allocation). <paramref name="parentLower"/> may be empty
+    /// when <see cref="NeedsParent"/> is false.</summary>
+    public int ScoreMatch(
+        ReadOnlySpan<char> name,
+        ReadOnlySpan<char> nameLower,
+        ReadOnlySpan<char> parentLower,
         bool isDir,
         bool isNoise,
         long sizeBytes,
@@ -285,7 +304,7 @@ public sealed class UniversalQuery
             int dot = nameLower.LastIndexOf('.');
             if (dot >= 0 && dot < nameLower.Length - 1)
             {
-                extSpan = nameLower.AsSpan(dot + 1);
+                extSpan = nameLower.Slice(dot + 1);
                 hasExt = true;
             }
         }
@@ -310,13 +329,13 @@ public sealed class UniversalQuery
 
         for (int i = 0; i < _inPaths.Count; i++)
         {
-            if (!parentLower.Contains(_inPaths[i], StringComparison.Ordinal))
+            if (!parentLower.Contains(_inPaths[i].AsSpan(), StringComparison.Ordinal))
                 return -1;
         }
 
         for (int i = 0; i < _negInPaths.Count; i++)
         {
-            if (parentLower.Contains(_negInPaths[i], StringComparison.Ordinal))
+            if (parentLower.Contains(_negInPaths[i].AsSpan(), StringComparison.Ordinal))
                 return -1;
         }
 
@@ -339,7 +358,7 @@ public sealed class UniversalQuery
             {
                 if (MatchesWildcard(nameLower, nt)) return -1;
             }
-            else if (nameLower.Contains(nt, StringComparison.Ordinal))
+            else if (nameLower.Contains(nt.AsSpan(), StringComparison.Ordinal))
             {
                 return -1;
             }
@@ -358,11 +377,11 @@ public sealed class UniversalQuery
                     int wildIdx = term.IndexOfAny(['*', '?']);
                     termClass = wildIdx > 0 && nameLower.StartsWith(term.AsSpan(0, wildIdx), StringComparison.Ordinal) ? 1 : 3;
                 }
-                else if (nameLower == term)
+                else if (nameLower.SequenceEqual(term.AsSpan()))
                 {
                     termClass = 0;
                 }
-                else if (nameLower.StartsWith(term, StringComparison.Ordinal))
+                else if (nameLower.StartsWith(term.AsSpan(), StringComparison.Ordinal))
                 {
                     termClass = 1;
                 }
@@ -370,7 +389,7 @@ public sealed class UniversalQuery
                 {
                     termClass = 2;
                 }
-                else if (nameLower.Contains(term, StringComparison.Ordinal))
+                else if (nameLower.Contains(term.AsSpan(), StringComparison.Ordinal))
                 {
                     termClass = 3;
                 }
@@ -404,6 +423,12 @@ public sealed class UniversalQuery
     public static bool MatchesWildcard(string text, string pattern)
     {
         if (text == null || pattern == null) return false;
+        return MatchesWildcard(text.AsSpan(), pattern);
+    }
+
+    public static bool MatchesWildcard(ReadOnlySpan<char> text, string pattern)
+    {
+        if (pattern == null) return false;
         int ti = 0, pi = 0, starIdx = -1, matchIdx = 0;
         while (ti < text.Length)
         {
@@ -431,10 +456,13 @@ public sealed class UniversalQuery
         return pi == pattern.Length;
     }
 
-    public static bool IsSubsequenceWithinSpan(string term, string text)
+    public static bool IsSubsequenceWithinSpan(string term, string text) =>
+        IsSubsequenceWithinSpan(term, text.AsSpan());
+
+    public static bool IsSubsequenceWithinSpan(string term, ReadOnlySpan<char> text)
     {
         if (string.IsNullOrEmpty(term)) return true;
-        if (string.IsNullOrEmpty(text) || term.Length > text.Length) return false;
+        if (text.IsEmpty || term.Length > text.Length) return false;
 
         int maxSpan = 2 * term.Length;
         char first = char.ToLowerInvariant(term[0]);
@@ -478,19 +506,20 @@ public sealed class UniversalQuery
         return 2;
     }
 
-    private static bool IsWordStartMatch(string name, string nameLower, string term)
+    private static bool IsWordStartMatch(ReadOnlySpan<char> name, ReadOnlySpan<char> nameLower, string term)
     {
         int start = 1;
         while (start <= nameLower.Length - term.Length)
         {
-            int idx = nameLower.IndexOf(term, start, StringComparison.Ordinal);
+            int idx = nameLower.Slice(start).IndexOf(term.AsSpan(), StringComparison.Ordinal);
             if (idx < 0) return false;
+            idx += start;
 
             char prev = nameLower[idx - 1];
             if (prev is ' ' or '-' or '_' or '.' or '(' or '[' or '{' or '+' or ',' or ';')
                 return true;
 
-            if (name != null && idx < name.Length && char.IsLower(name[idx - 1]) && char.IsUpper(name[idx]))
+            if (idx < name.Length && char.IsLower(name[idx - 1]) && char.IsUpper(name[idx]))
                 return true;
 
             start = idx + 1;
@@ -498,7 +527,7 @@ public sealed class UniversalQuery
         return false;
     }
 
-    private bool MatchesAnyType(string nameLower, bool isDir, bool hasExt, ReadOnlySpan<char> extSpan)
+    private bool MatchesAnyType(ReadOnlySpan<char> nameLower, bool isDir, bool hasExt, ReadOnlySpan<char> extSpan)
     {
         for (int i = 0; i < _typeFilters.Count; i++)
         {
@@ -526,7 +555,7 @@ public sealed class UniversalQuery
                     if (!isDir && hasExt && AppExts.GetAlternateLookup<ReadOnlySpan<char>>().Contains(extSpan)) return true;
                     break;
                 case FileTypeKind.Project:
-                    if (!isDir && ((hasExt && ProjectExts.GetAlternateLookup<ReadOnlySpan<char>>().Contains(extSpan)) || ProjectFileNames.Contains(nameLower)))
+                    if (!isDir && ((hasExt && ProjectExts.GetAlternateLookup<ReadOnlySpan<char>>().Contains(extSpan)) || ProjectFileNames.GetAlternateLookup<ReadOnlySpan<char>>().Contains(nameLower)))
                         return true;
                     break;
             }
@@ -534,25 +563,25 @@ public sealed class UniversalQuery
         return false;
     }
 
-    private static bool FullPathMatches(string parentLower, string nameLower, string pathTerm)
+    private static bool FullPathMatches(ReadOnlySpan<char> parentLower, ReadOnlySpan<char> nameLower, string pathTerm)
     {
         if (string.IsNullOrEmpty(pathTerm)) return true;
         if (pathTerm.Contains('*') || pathTerm.Contains('?'))
         {
-            string full = string.IsNullOrEmpty(parentLower)
-                ? nameLower
+            string full = parentLower.IsEmpty
+                ? nameLower.ToString()
                 : string.Concat(parentLower, "\\", nameLower);
             string pat = pathTerm.StartsWith('*') ? pathTerm : "*" + pathTerm;
             if (!pat.EndsWith('*')) pat += "*";
             return MatchesWildcard(full, pat);
         }
 
-        if (parentLower.Contains(pathTerm, StringComparison.Ordinal))
+        if (parentLower.Contains(pathTerm.AsSpan(), StringComparison.Ordinal))
             return true;
 
         // Check if pathTerm spans across parentLower + "\" + nameLower without allocating.
         int termLen = pathTerm.Length;
-        bool trailingSep = parentLower.EndsWith('\\');
+        bool trailingSep = parentLower.Length > 0 && parentLower[^1] == '\\';
         int sepPos = trailingSep ? parentLower.Length - 1 : parentLower.Length;
         int fullLen = sepPos + 1 + nameLower.Length;
         if (termLen > fullLen) return false;
@@ -566,8 +595,8 @@ public sealed class UniversalQuery
             int nameNeed = termLen - i - 1;
             if (nameNeed > nameLower.Length) continue;
 
-            if (parentLower.AsSpan(parentStart, i).SequenceEqual(pathTerm.AsSpan(0, i))
-                && nameLower.AsSpan(0, nameNeed).SequenceEqual(pathTerm.AsSpan(i + 1, nameNeed)))
+            if (parentLower.Slice(parentStart, i).SequenceEqual(pathTerm.AsSpan(0, i))
+                && nameLower.Slice(0, nameNeed).SequenceEqual(pathTerm.AsSpan(i + 1, nameNeed)))
             {
                 return true;
             }
