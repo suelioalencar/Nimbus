@@ -24,6 +24,7 @@ public static class EverythingClient
         REQUEST_SIZE = 0x10, REQUEST_DATE_CREATED = 0x20, REQUEST_DATE_MODIFIED = 0x40, REQUEST_DATE_ACCESSED = 0x80,
         REQUEST_ATTRIBUTES = 0x100;
     private const uint ITEM_FOLDER = 0x1, ITEM_DRIVE = 0x2;
+    public const uint SortNameAscending = 1;
     public const uint SortDateModifiedDescending = 14;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -79,21 +80,45 @@ public static class EverythingClient
     }
 
     /// <summary>Runs <paramref name="search"/> (Everything syntax) and returns up to <paramref name="max"/> items, or null when Everything did not answer.</summary>
-    public static List<Item> Query(string search, int max, uint sort = SortDateModifiedDescending, int timeoutMs = 3000)
+    public static List<Item> Query(string search, int max, uint sort = SortDateModifiedDescending, int timeoutMs = 3000) =>
+        Query(search, max, out _, sort, timeoutMs);
+
+    /// <summary>As <see cref="Query(string, int, uint, int)"/>, also giving how many items match in all (more than returned when capped).</summary>
+    public static List<Item> Query(string search, int max, out int total, uint sort = SortDateModifiedDescending, int timeoutMs = 3000)
     {
+        total = 0;
         IntPtr everything = FindWindow(EverythingClass, null);
         if (everything == IntPtr.Zero) return null;
         EnsureThread();
         var req = new Request { Search = search, Max = max, Sort = sort, TimeoutMs = timeoutMs, Everything = everything };
         Requests.Add(req);
         if (!req.Done.Wait(timeoutMs + 1000)) return null;
+        total = req.Total;
         return req.Result;
+    }
+
+    /// <summary>
+    /// The items to rank for a search box: every match when there are few (sorted by name, the fastest order in Everything 1.5),
+    /// otherwise the first by name plus the most recently changed. Null when Everything did not answer.
+    /// </summary>
+    public static List<Item> QueryForRanking(string search, int perPass = 300)
+    {
+        var first = Query(search, perPass, out int total, SortNameAscending);
+        if (first == null || total <= first.Count) return first;
+
+        var recent = Query(search, perPass, SortDateModifiedDescending);
+        if (recent == null) return first;
+        var seen = new HashSet<string>(first.Select(i => i.Path + "\\" + i.Name), StringComparer.OrdinalIgnoreCase);
+        foreach (var i in recent)
+            if (seen.Add(i.Path + "\\" + i.Name)) first.Add(i);
+        return first;
     }
 
     private sealed class Request
     {
         public string Search; public int Max; public uint Sort; public int TimeoutMs; public IntPtr Everything;
         public List<Item> Result;
+        public int Total;
         public readonly ManualResetEventSlim Done = new(false);
     }
 
@@ -136,7 +161,7 @@ public static class EverythingClient
             Request req;
             while ((req = Requests.TryTake()) != null)
             {
-                try { req.Result = Run(req); } catch { req.Result = null; }
+                try { req.Result = Run(req, out req.Total); } catch { req.Result = null; }
                 req.Done.Set();
             }
         }
@@ -167,8 +192,9 @@ public static class EverythingClient
         return DefWindowProc(hwnd, msg, wParam, lParam);
     }
 
-    private static List<Item> Run(Request req)
+    private static List<Item> Run(Request req, out int total)
     {
+        total = 0;
         _reply = null;
         uint flags = REQUEST_FILE_NAME | REQUEST_PATH | REQUEST_SIZE | REQUEST_DATE_MODIFIED;
 
@@ -204,6 +230,7 @@ public static class EverythingClient
             MsgWaitForMultipleObjects(0, null, false, (uint)left, 0x04FF);
             Pump();
         }
+        if (_reply.Length >= 4) total = (int)BitConverter.ToUInt32(_reply, 0);
         return Parse(_reply);
     }
 

@@ -22,11 +22,9 @@ public sealed class UniversalFileIndex
 
     public static UniversalFileIndex Instance { get; } = new();
 
-    private const byte FlagDir = 1;
-    private const byte FlagNoise = 2;
-    private const int FreshCap = 20_000;
+        private const int FreshCap = 20_000;
     private const int CacheFreshHours = 6;
-    private static readonly byte[] CacheMagic = "PUIDX02"u8.ToArray();
+    private static readonly byte[] CacheMagic = "PUIDX03"u8.ToArray();
 
     private static readonly string CacheFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -56,42 +54,6 @@ public sealed class UniversalFileIndex
         ".bak", ".old", ".dmp", ".crdownload", ".part"
     };
 
-    private struct IndexEntry
-    {
-        public int NameIdx;
-        public int DirIdx;
-        public uint Mask;
-        public long SizeBytes;
-        public long ModifiedUnix;
-        public byte Flags;
-    }
-
-    private sealed class DriveSegment
-    {
-        public readonly string DriveRoot;
-        public readonly string[] Names;
-        public readonly string[] NamesLower;
-        public readonly string[] Dirs;
-        public readonly string[] DirsLower;
-        public readonly IndexEntry[] Entries;
-
-        public DriveSegment(
-            string driveRoot,
-            string[] names,
-            string[] namesLower,
-            string[] dirs,
-            string[] dirsLower,
-            IndexEntry[] entries)
-        {
-            DriveRoot = driveRoot;
-            Names = names;
-            NamesLower = namesLower;
-            Dirs = dirs;
-            DirsLower = dirsLower;
-            Entries = entries;
-        }
-    }
-
     private sealed class FreshEntry
     {
         public string FullPath;
@@ -106,132 +68,9 @@ public sealed class UniversalFileIndex
         public long ModifiedUnix;
     }
 
-    private sealed class DriveBuilder
-    {
-        private readonly object _lock = new();
-        public readonly string DriveRoot;
-        private readonly List<string> _dirs = new();
-        private readonly List<string> _dirsLower = new();
-        private readonly Dictionary<string, int> _dirMap = new(StringComparer.OrdinalIgnoreCase);
-        private readonly List<string> _names = new();
-        private readonly List<string> _namesLower = new();
-        private readonly List<IndexEntry> _entries = new();
-
-        public DriveBuilder(string driveRoot) => DriveRoot = driveRoot;
-
-        public int EntryCount { get { lock (_lock) return _entries.Count; } }
-
-        public void AddBatch(string parentDir, bool parentNoise, List<RawFsItem> items)
-        {
-            if (items.Count == 0) return;
-            lock (_lock)
-            {
-                if (!_dirMap.TryGetValue(parentDir, out int dirIdx))
-                {
-                    dirIdx = _dirs.Count;
-                    _dirs.Add(parentDir);
-                    _dirsLower.Add(parentDir.ToLowerInvariant());
-                    _dirMap[parentDir] = dirIdx;
-                }
-
-                for (int i = 0; i < items.Count; i++)
-                {
-                    var it = items[i];
-                    int nameIdx = _names.Count;
-                    string lower = it.Name.ToLowerInvariant();
-                    _names.Add(it.Name);
-                    _namesLower.Add(lower);
-
-                    byte flags = 0;
-                    if (it.IsDir) flags |= FlagDir;
-                    if (parentNoise || it.IsNoise) flags |= FlagNoise;
-
-                    _entries.Add(new IndexEntry
-                    {
-                        NameIdx = nameIdx,
-                        DirIdx = dirIdx,
-                        Mask = UniversalQuery.ComputeLetterMask(lower),
-                        SizeBytes = it.IsDir ? 0 : it.SizeBytes,
-                        ModifiedUnix = it.ModifiedUnix,
-                        Flags = flags
-                    });
-                }
-            }
-        }
-
-        public DriveSegment Snapshot()
-        {
-            lock (_lock)
-            {
-                return new DriveSegment(
-                    DriveRoot,
-                    _names.ToArray(),
-                    _namesLower.ToArray(),
-                    _dirs.ToArray(),
-                    _dirsLower.ToArray(),
-                    _entries.ToArray());
-            }
-        }
-    }
-
-    private readonly struct RawFsItem
-    {
-        public readonly string Name;
-        public readonly bool IsDir;
-        public readonly bool IsNoise;
-        public readonly long SizeBytes;
-        public readonly long ModifiedUnix;
-
-        public RawFsItem(string name, bool isDir, bool isNoise, long sizeBytes, long modifiedUnix)
-        {
-            Name = name;
-            IsDir = isDir;
-            IsNoise = isNoise;
-            SizeBytes = sizeBytes;
-            ModifiedUnix = modifiedUnix;
-        }
-    }
-
-    private readonly struct SegHit
-    {
-        public readonly int SegIdx;
-        public readonly int EntryIdx;
-        public readonly int Rank;
-        public readonly int NameLen;
-        public readonly long ModifiedUnix;
-
-        public SegHit(int segIdx, int entryIdx, int rank, int nameLen, long modifiedUnix)
-        {
-            SegIdx = segIdx;
-            EntryIdx = entryIdx;
-            Rank = rank;
-            NameLen = nameLen;
-            ModifiedUnix = modifiedUnix;
-        }
-    }
-
-    private sealed class WorstFirstSegHitComparer : IComparer<SegHit>
-    {
-        public static readonly WorstFirstSegHitComparer Instance = new();
-
-        public int Compare(SegHit a, SegHit b) => CompareBetter(b, a);
-
-        public static int CompareBetter(SegHit a, SegHit b)
-        {
-            int c = a.Rank.CompareTo(b.Rank);
-            if (c != 0) return c;
-            c = b.ModifiedUnix.CompareTo(a.ModifiedUnix);
-            if (c != 0) return c;
-            c = a.NameLen.CompareTo(b.NameLen);
-            if (c != 0) return c;
-            c = a.SegIdx.CompareTo(b.SegIdx);
-            return c != 0 ? c : a.EntryIdx.CompareTo(b.EntryIdx);
-        }
-    }
-
     private readonly object _segmentsLock = new();
-    private readonly Dictionary<string, DriveSegment> _segmentsByDrive = new(StringComparer.OrdinalIgnoreCase);
-    private volatile DriveSegment[] _segmentsSnapshot = Array.Empty<DriveSegment>();
+    private readonly Dictionary<string, IndexSegment> _segmentsByDrive = new(StringComparer.OrdinalIgnoreCase);
+    private volatile IndexSegment[] _segmentsSnapshot = Array.Empty<IndexSegment>();
 
     private readonly ConcurrentDictionary<string, FreshEntry> _fresh = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _deleted = new(StringComparer.OrdinalIgnoreCase);
@@ -427,9 +266,9 @@ public sealed class UniversalFileIndex
         {
             var sh = merged[i];
             var seg = segments[sh.SegIdx];
-            ref readonly var entry = ref seg.Entries[sh.EntryIdx];
-            string name = seg.Names[entry.NameIdx];
-            string parent = seg.Dirs[entry.DirIdx];
+            ref readonly var entry = ref seg.EntryAt(sh.EntryIdx);
+            string name = seg.GetNameString(entry.NameRef);
+            string parent = seg.GetDirPath(entry.DirIdx);
             string full = BuildFullPath(parent, name);
 
             if (_deleted.ContainsKey(full)) continue;
@@ -438,7 +277,7 @@ public sealed class UniversalFileIndex
                 full,
                 name,
                 parent,
-                (entry.Flags & FlagDir) != 0,
+                entry.IsDir,
                 entry.SizeBytes,
                 entry.ModifiedUnix > 0 ? DateTimeOffset.FromUnixTimeSeconds(entry.ModifiedUnix).UtcDateTime : DateTime.MinValue,
                 sh.Rank);
@@ -495,7 +334,7 @@ public sealed class UniversalFileIndex
         string search = q.ToEverythingSearch();
         if (string.IsNullOrWhiteSpace(search)) return new List<FileHit>();
 
-        var items = EverythingClient.Query(search, 2000);
+        var items = EverythingClient.QueryForRanking(search);
         if (items == null) return null;
 
         var hits = new List<FileHit>(items.Count);
@@ -527,8 +366,8 @@ public sealed class UniversalFileIndex
             .ToList();
     }
 
-    private static List<SegHit> RunSegmentSearch(
-        DriveSegment[] segments,
+    internal static List<SegHit> RunSegmentSearch(
+        IndexSegment[] segments,
         UniversalQuery q,
         bool allowFuzzy,
         int limit,
@@ -540,9 +379,9 @@ public sealed class UniversalFileIndex
         var work = new List<(int SegIdx, int Start, int End)>();
         for (int s = 0; s < segments.Length; s++)
         {
-            int len = segments[s].Entries.Length;
+            int len = segments[s].EntryCount;
             for (int start = 0; start < len; start += ChunkSize)
-                work.Add((s, start, Math.Min(start + ChunkSize, len)));
+                work.Add((s, start, Math.Min(start + ChunkSize, len)));   // ChunkSize divides the entry chunk size: never straddles two
         }
 
         if (work.Count == 0) return new List<SegHit>();
@@ -559,51 +398,19 @@ public sealed class UniversalFileIndex
             Parallel.ForEach(
                 work,
                 po,
-                () => new PriorityQueue<SegHit, SegHit>(WorstFirstSegHitComparer.Instance),
-                (chunk, loopState, pq) =>
+                () => new SegmentScanner(),
+                (chunk, loopState, scanner) =>
                 {
-                    if (ct.IsCancellationRequested) { loopState.Stop(); return pq; }
+                    if (ct.IsCancellationRequested) { loopState.Stop(); return scanner; }
 
-                    var seg = segments[chunk.SegIdx];
-                    var entries = seg.Entries;
-                    var names = seg.Names;
-                    var namesLower = seg.NamesLower;
-                    var dirsLower = seg.DirsLower;
-                    uint reqMask = q.RequiredMask;
-
-                    for (int i = chunk.Start; i < chunk.End; i++)
-                    {
-                        if ((i & 511) == 0 && ct.IsCancellationRequested) { loopState.Stop(); break; }
-
-                        ref readonly var e = ref entries[i];
-                        if ((e.Mask & reqMask) != reqMask) continue;
-
-                        string name = names[e.NameIdx];
-                        string nameLower = namesLower[e.NameIdx];
-                        string parentLower = dirsLower[e.DirIdx];
-                        bool isDir = (e.Flags & FlagDir) != 0;
-                        bool isNoise = (e.Flags & FlagNoise) != 0;
-
-                        int rank = q.ScoreMatch(name, nameLower, parentLower, isDir, isNoise, e.SizeBytes, e.ModifiedUnix, e.Mask, allowFuzzy);
-                        if (rank < 0) continue;
-
-                        if (allowFuzzy && (rank >> 8) != 5) continue;
-
-                        var hit = new SegHit(chunk.SegIdx, i, rank, name.Length, e.ModifiedUnix);
-                        if (pq.Count < limit)
-                        {
-                            pq.Enqueue(hit, hit);
-                        }
-                        else if (WorstFirstSegHitComparer.CompareBetter(hit, pq.Peek()) < 0)
-                        {
-                            pq.DequeueEnqueue(hit, hit);
-                        }
-                    }
-
-                    return pq;
+                    if (!scanner.Scan(segments[chunk.SegIdx], chunk.SegIdx, chunk.Start, chunk.End, q, allowFuzzy, limit, ct))
+                        loopState.Stop();
+                    return scanner;
                 },
-                pq =>
+                scanner =>
                 {
+                    var pq = scanner.Queue;
+
                     if (pq.Count == 0) return;
                     var list = new List<SegHit>(pq.Count);
                     while (pq.Count > 0) list.Add(pq.Dequeue());
@@ -658,40 +465,43 @@ public sealed class UniversalFileIndex
         return list;
     }
 
+    /// <summary>A folder still to be read: its path, its own name, whether its contents are noise, and its parent's index.</summary>
+    private readonly record struct WorkDir(string Path, string Name, bool Noise, int ParentIdx);
+
     private void WalkDrive(string driveRoot, CancellationToken ct)
     {
-        var builder = new DriveBuilder(driveRoot);
+        var builder = new IndexBuilder(driveRoot);
 
-        string usersDir = null;
-        var normalDirs = new List<(string Path, bool Noise)>();
-        var programDirs = new List<(string Path, bool Noise)>();
-        var systemDirs = new List<(string Path, bool Noise)>();
+        WorkDir? usersDir = null;
+        var normalDirs = new List<WorkDir>();
+        var programDirs = new List<WorkDir>();
+        var systemDirs = new List<WorkDir>();
 
         try
         {
             var rootItems = EnumerateSingleDirectory(driveRoot, out var rootSubDirs);
-            builder.AddBatch(driveRoot, parentNoise: false, rootItems);
+            int rootIdx = builder.AddBatch(-1, driveRoot, dirNoise: false, rootItems);
 
             foreach (var sub in rootSubDirs)
             {
                 if (ct.IsCancellationRequested) return;
                 if (sub.Name.Equals("Users", StringComparison.OrdinalIgnoreCase))
                 {
-                    usersDir = sub.FullPath;
+                    usersDir = new WorkDir(sub.FullPath, sub.Name, false, rootIdx);
                 }
                 else if (sub.Name.Equals("Program Files", StringComparison.OrdinalIgnoreCase)
                     || sub.Name.Equals("Program Files (x86)", StringComparison.OrdinalIgnoreCase))
                 {
-                    programDirs.Add((sub.FullPath, sub.IsNoise));
+                    programDirs.Add(new WorkDir(sub.FullPath, sub.Name, sub.IsNoise, rootIdx));
                 }
                 else if (sub.Name.Equals("ProgramData", StringComparison.OrdinalIgnoreCase)
                     || sub.Name.Equals("Windows", StringComparison.OrdinalIgnoreCase))
                 {
-                    systemDirs.Add((sub.FullPath, true));
+                    systemDirs.Add(new WorkDir(sub.FullPath, sub.Name, true, rootIdx));
                 }
                 else
                 {
-                    normalDirs.Add((sub.FullPath, sub.IsNoise));
+                    normalDirs.Add(new WorkDir(sub.FullPath, sub.Name, sub.IsNoise, rootIdx));
                 }
             }
         }
@@ -703,16 +513,16 @@ public sealed class UniversalFileIndex
         // Phase 1: Users first, with periodic partial snapshots so user files appear immediately.
         if (usersDir != null && !ct.IsCancellationRequested)
         {
-            TraverseParallel(new[] { (usersDir, false) }, builder, publishProgress: true, ct);
+            TraverseParallel(new[] { usersDir.Value }, builder, publishProgress: true, ct);
             if (!ct.IsCancellationRequested)
             {
-                PublishSegment(driveRoot, builder.Snapshot());
+                PublishSegment(driveRoot, builder.Snapshot(), ct);
                 IndexUpdated?.Invoke();
             }
         }
 
         // Phase 2: Normal root folders -> Program Files -> ProgramData / Windows.
-        var rest = new List<(string Path, bool Noise)>(normalDirs.Count + programDirs.Count + systemDirs.Count);
+        var rest = new List<WorkDir>(normalDirs.Count + programDirs.Count + systemDirs.Count);
         rest.AddRange(normalDirs);
         rest.AddRange(programDirs);
         rest.AddRange(systemDirs);
@@ -726,19 +536,20 @@ public sealed class UniversalFileIndex
 
         if (!ct.IsCancellationRequested)
         {
-            PublishSegment(driveRoot, builder.Snapshot());
+            // Last one: trims the partly filled chunks, so the segment holds no spare room (the builder is dropped after this).
+            PublishSegment(driveRoot, builder.Snapshot(final: true), ct);
             IndexUpdated?.Invoke();
         }
     }
 
     private void TraverseParallel(
-        IEnumerable<(string Path, bool Noise)> initialDirs,
-        DriveBuilder builder,
+        IEnumerable<WorkDir> initialDirs,
+        IndexBuilder builder,
         bool publishProgress,
         CancellationToken ct)
     {
         var workLock = new object();
-        var stack = new Stack<(string Path, bool Noise)>(initialDirs);
+        var stack = new Stack<WorkDir>(initialDirs);
         if (stack.Count == 0) return;
 
         int activeWorkers = 0;
@@ -760,7 +571,7 @@ public sealed class UniversalFileIndex
             {
                 while (!ct.IsCancellationRequested)
                 {
-                    (string Path, bool Noise) current;
+                    WorkDir current;
                     lock (workLock)
                     {
                         while (stack.Count == 0 && activeWorkers > 0 && !ct.IsCancellationRequested)
@@ -776,16 +587,16 @@ public sealed class UniversalFileIndex
                     try
                     {
                         var items = EnumerateSingleDirectory(current.Path, out var subDirs);
-                        builder.AddBatch(current.Path, current.Noise, items);
+                        int dirIdx = builder.AddBatch(current.ParentIdx, current.Name, current.Noise, items);
 
-                        if (subDirs.Count > 0)
+                        if (dirIdx >= 0 && subDirs.Count > 0)
                         {
                             lock (workLock)
                             {
                                 for (int i = 0; i < subDirs.Count; i++)
                                 {
                                     var s = subDirs[i];
-                                    stack.Push((s.FullPath, current.Noise || s.IsNoise));
+                                    stack.Push(new WorkDir(s.FullPath, s.Name, current.Noise || s.IsNoise, dirIdx));
                                 }
                             }
                         }
@@ -808,7 +619,7 @@ public sealed class UniversalFileIndex
                                 }
                                 if (doPublish && !ct.IsCancellationRequested)
                                 {
-                                    PublishSegment(builder.DriveRoot, builder.Snapshot());
+                                    PublishSegment(builder.DriveRoot, builder.Snapshot(), ct);
                                     IndexUpdated?.Invoke();
                                 }
                             }
@@ -829,7 +640,6 @@ public sealed class UniversalFileIndex
 
         Task.WaitAll(tasks);
     }
-
     private readonly struct SubDirCandidate
     {
         public readonly string Name;
@@ -926,11 +736,25 @@ public sealed class UniversalFileIndex
         return false;
     }
 
-    private void PublishSegment(string driveRoot, DriveSegment segment)
+    private void PublishSegment(string driveRoot, IndexSegment segment, CancellationToken ct)
     {
         lock (_segmentsLock)
         {
+            // Checked under the lock: ReleaseOwnIndex cancels first and then clears under this same lock, so a rebuild it
+            // cancelled can never put a segment back afterwards.
+            if (ct.IsCancellationRequested) return;
             _segmentsByDrive[driveRoot] = segment;
+            RefreshSnapshotLocked();
+        }
+    }
+
+    /// <summary>Replaces the index with the given segments (tests and benchmarks; no walking, no cache).</summary>
+    internal void SetSegmentsForTests(IEnumerable<IndexSegment> segments)
+    {
+        lock (_segmentsLock)
+        {
+            _segmentsByDrive.Clear();
+            foreach (var s in segments) _segmentsByDrive[s.DriveRoot] = s;
             RefreshSnapshotLocked();
         }
     }
@@ -941,7 +765,7 @@ public sealed class UniversalFileIndex
         _segmentsSnapshot = arr;
         int total = 0;
         for (int i = 0; i < arr.Length; i++)
-            total += arr[i].Entries.Length;
+            total += arr[i].EntryCount;
         _totalIndexedCount = total;
     }
 
@@ -1111,47 +935,11 @@ public sealed class UniversalFileIndex
             int driveCount = br.ReadInt32();
             if (driveCount < 0 || driveCount > 64) return false;
 
-            var loaded = new Dictionary<string, DriveSegment>(driveCount, StringComparer.OrdinalIgnoreCase);
+            var loaded = new Dictionary<string, IndexSegment>(driveCount, StringComparer.OrdinalIgnoreCase);
             for (int d = 0; d < driveCount; d++)
             {
-                string driveRoot = br.ReadString();
-
-                int dirCount = br.ReadInt32();
-                if (dirCount < 0) return false;
-                var dirs = new string[dirCount];
-                var dirsLower = new string[dirCount];
-                for (int i = 0; i < dirCount; i++)
-                {
-                    string dir = br.ReadString();
-                    dirs[i] = dir;
-                    dirsLower[i] = dir.ToLowerInvariant();
-                }
-
-                int entryCount = br.ReadInt32();
-                if (entryCount < 0) return false;
-                var names = new string[entryCount];
-                var namesLower = new string[entryCount];
-                var entries = new IndexEntry[entryCount];
-
-                for (int i = 0; i < entryCount; i++)
-                {
-                    string name = br.ReadString();
-                    string nameLower = name.ToLowerInvariant();
-                    names[i] = name;
-                    namesLower[i] = nameLower;
-
-                    entries[i] = new IndexEntry
-                    {
-                        NameIdx = i,
-                        DirIdx = br.ReadInt32(),
-                        Mask = br.ReadUInt32(),
-                        SizeBytes = br.ReadInt64(),
-                        ModifiedUnix = br.ReadInt64(),
-                        Flags = br.ReadByte()
-                    };
-                }
-
-                loaded[driveRoot] = new DriveSegment(driveRoot, names, namesLower, dirs, dirsLower, entries);
+                var seg = IndexSegment.Read(br);
+                loaded[seg.DriveRoot] = seg;
             }
 
             lock (_segmentsLock)
@@ -1189,26 +977,7 @@ public sealed class UniversalFileIndex
                 bw.Write(segments.Length);
 
                 for (int s = 0; s < segments.Length; s++)
-                {
-                    var seg = segments[s];
-                    bw.Write(seg.DriveRoot);
-
-                    bw.Write(seg.Dirs.Length);
-                    for (int i = 0; i < seg.Dirs.Length; i++)
-                        bw.Write(seg.Dirs[i]);
-
-                    bw.Write(seg.Entries.Length);
-                    for (int i = 0; i < seg.Entries.Length; i++)
-                    {
-                        ref readonly var e = ref seg.Entries[i];
-                        bw.Write(seg.Names[e.NameIdx]);
-                        bw.Write(e.DirIdx);
-                        bw.Write(e.Mask);
-                        bw.Write(e.SizeBytes);
-                        bw.Write(e.ModifiedUnix);
-                        bw.Write(e.Flags);
-                    }
-                }
+                    segments[s].Write(bw);
             }
 
             File.Move(tmp, CacheFilePath, overwrite: true);
