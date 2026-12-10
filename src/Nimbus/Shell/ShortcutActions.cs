@@ -33,12 +33,9 @@ public static class ShortcutActions
     {
         // Nimbus
         A("search", GroupNimbus, "Open search", () => App.Instance.ToggleLauncher()),
-        // Win+E: Nimbus's Finder (opens it, or hides it when it is the window in front), unless Settings → General says File Explorer.
-        A("explorer", GroupLaunch, "Open Finder or File Explorer", () =>
-        {
-            if (SettingsStore.Current.FinderOnWinE) Finder.FinderWindow.Toggle(); else RunOrRaise("explorer.exe");
-        }),
-        A("finder", GroupNimbus, "Show or hide Finder", () => Finder.FinderWindow.Toggle()),
+        // Win+E: the Windows File Explorer (Nimbus's own Finder was removed).
+        A("explorer", GroupLaunch, "Open File Explorer", () => RunOrRaise("explorer.exe")),
+        A("finder", GroupLaunch, "Open File Explorer (formerly Finder)", () => RunOrRaise("explorer.exe")),
         A("clipboard", GroupNimbus, "Open clipboard history", () => _ = Core.SnowAirBridge.LaunchToolAsync("open_clipboard", SettingsStore.Current.SnowAirExecutablePath)),
         A("allapps", GroupNimbus, "Open All Apps", () => App.Instance.ToggleAllApps()),
         A("terminal", GroupNimbus, "Show or hide Terminal", () => Terminal.TerminalWindow.Toggle()),

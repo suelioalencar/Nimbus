@@ -117,7 +117,7 @@ public static class SearchProviders
         ("Empty Recycle Bin", "", "trash empty esvaziar lixeira", () => Win32.SHEmptyRecycleBin(IntPtr.Zero, null, 0)),
         ("Recycle Bin", "\uE74D", "trash lixeira abrir lixeira", () => Launch.Open("shell:RecycleBinFolder")),
         ("Activity Monitor", "", "task manager force quit processes cpu memory monitor de atividade forçar encerrar processos memória", () => Nimbus.ActivityMonitor.ActivityMonitorWindow.ShowWindow()),
-        ("Finder", "", "files folders browse explorer arquivos pastas explorador", () => Nimbus.Finder.FinderWindow.ShowOrActivate()),
+        ("File Explorer", "", "files folders browse explorer finder arquivos pastas explorador de arquivos", () => Launch.Open("explorer.exe")),
         ("Toggle Dark Mode", "", "appearance theme light modo escuro claro tema aparência", () => SystemStatus.SetSystemDark(!SystemStatus.IsSystemDark())),
         ("Quit Nimbus", "", "exit close sair do nimbus fechar", () => App.Instance.Quit()),
     };

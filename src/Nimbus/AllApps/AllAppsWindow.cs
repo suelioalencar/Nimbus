@@ -154,7 +154,7 @@ public sealed partial class AllAppsWindow : OverlayWindow
 
     public void Open()
     {
-        if (AppCatalog.Instance.Apps.Count == 0) _ = AppCatalog.Instance.LoadAsync();
+        if (AppCatalog.Instance.Apps.Count == 0) _ = AppCatalog.Instance.LoadAsync(); else AppCatalog.Instance.RefreshIfStale(TimeSpan.FromSeconds(30));
         Win32.GetCursorPos(out var p);
         var screen = Forms.Screen.FromPoint(new System.Drawing.Point(p.X, p.Y));
         double s = Win32.GetScaleForScreen(screen);

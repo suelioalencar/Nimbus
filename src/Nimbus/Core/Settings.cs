@@ -178,8 +178,8 @@ public class AppSettings
     public bool MacAppSwitcher { get; set; } = false;
     /// <summary>Ctrl+Shift+Esc opens Activity Monitor (Nimbus's own) instead of the Windows Task Manager.</summary>
     public bool ActivityMonitorForTaskManager { get; set; } = true;
-    /// <summary>Win+E opens Nimbus's Finder (and hides it again when it is in front) instead of the Windows File Explorer.</summary>
-    public bool FinderOnWinE { get; set; } = true;
+    /// <summary>Retired: Nimbus's Finder was removed in favour of the Windows File Explorer. Always false; a saved true is ignored.</summary>
+    public bool FinderOnWinE { get => false; set { } }
     /// <summary>A Finder-style right-click menu in File Explorer and on the desktop.</summary>
     public bool MacContextMenu { get; set; } = true;
     /// <summary>Set once the Win+E "open File Explorer or switch to it" shortcut has been offered to an existing install.</summary>
