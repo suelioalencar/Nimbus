@@ -243,11 +243,16 @@ public sealed class UniversalFileIndex
     private Task _activeRebuild = Task.CompletedTask;
 
     private int _started;
+    private int _ownStarted;
     private volatile bool _isIndexing;
     private volatile int _totalIndexedCount;
+    private volatile bool _useEverything;
+    private Timer _everythingCheck;
 
-    public bool IsIndexing => _isIndexing;
+    public bool IsIndexing => !_useEverything && _isIndexing;
     public int TotalIndexedCount => _totalIndexedCount;
+    /// <summary>Searches go to a running Everything (voidtools) and Nimbus keeps no index of its own.</summary>
+    public bool UsingEverything => _useEverything;
     public event Action IndexUpdated;
 
     private UniversalFileIndex() { }
@@ -258,21 +263,67 @@ public sealed class UniversalFileIndex
 
         Task.Run(() =>
         {
-            StartWatchers();
-
-            bool needRebuild = true;
-            if (TryLoadCache(out DateTime savedUtc))
-            {
-                needRebuild = (DateTime.UtcNow - savedUtc) > TimeSpan.FromHours(CacheFreshHours);
-            }
-
-            if (needRebuild)
-                _ = RebuildAsync();
+            CheckEverything();
+            // Everything can start after Nimbus, or quit: look again now and then.
+            _everythingCheck = new Timer(_ => CheckEverything(), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
         });
+    }
+
+    /// <summary>Uses Everything while it runs, and Nimbus's own index otherwise (built only when needed, dropped when Everything returns).</summary>
+    private void CheckEverything()
+    {
+        bool available = false;
+        try { available = EverythingClient.IsAvailable; } catch { }
+        bool was = _useEverything;
+        _useEverything = available;
+        if (available)
+        {
+            if (Interlocked.Exchange(ref _ownStarted, 0) == 1) ReleaseOwnIndex();
+        }
+        else
+        {
+            StartOwnIndex();
+        }
+        if (was != available) IndexUpdated?.Invoke();
+    }
+
+    private void StartOwnIndex()
+    {
+        if (Interlocked.Exchange(ref _ownStarted, 1) != 0) return;
+        StartWatchers();
+
+        bool needRebuild = true;
+        if (TryLoadCache(out DateTime savedUtc))
+        {
+            needRebuild = (DateTime.UtcNow - savedUtc) > TimeSpan.FromHours(CacheFreshHours);
+        }
+
+        if (needRebuild)
+            _ = RebuildAsync();
+    }
+
+    /// <summary>Everything is back: free the memory of Nimbus's own index (the cache file stays for next time).</summary>
+    private void ReleaseOwnIndex()
+    {
+        lock (_rebuildLock) _rebuildCts?.Cancel();
+        lock (_watchersLock)
+        {
+            foreach (var w in _watchers) { try { w.Dispose(); } catch { } }
+            _watchers.Clear();
+        }
+        lock (_segmentsLock)
+        {
+            _segmentsByDrive.Clear();
+            RefreshSnapshotLocked();
+        }
+        _fresh.Clear();
+        _deleted.Clear();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
 
     public Task RebuildAsync()
     {
+        if (_useEverything) return Task.CompletedTask;   // nothing to build: Everything answers
         lock (_rebuildLock)
         {
             _rebuildCts?.Cancel();
@@ -343,6 +394,14 @@ public sealed class UniversalFileIndex
         var q = UniversalQuery.Parse(rawQuery);
         if (q.IsEmpty)
             return new List<FileHit>();
+
+        if (_useEverything)
+        {
+            var viaEverything = SearchEverything(q, maxResults, ct);
+            if (viaEverything != null) return viaEverything;
+            // Everything did not answer: fall back to our own index from now on.
+            _ = Task.Run(CheckEverything);
+        }
 
         var segments = _segmentsSnapshot;
         int limitPerPass = Math.Max(maxResults * 4, 256);
@@ -424,6 +483,48 @@ public sealed class UniversalFileIndex
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// Asks Everything for the newest matches (it has no relevance order of its own), then ranks them with the same scoring as
+    /// Nimbus's own index. Returns null when Everything did not answer.
+    /// </summary>
+    private static List<FileHit> SearchEverything(UniversalQuery q, int maxResults, CancellationToken ct)
+    {
+        if (q.IsImpossible) return new List<FileHit>();
+        string search = q.ToEverythingSearch();
+        if (string.IsNullOrWhiteSpace(search)) return new List<FileHit>();
+
+        var items = EverythingClient.Query(search, 2000);
+        if (items == null) return null;
+
+        var hits = new List<FileHit>(items.Count);
+        foreach (var it in items)
+        {
+            if (ct.IsCancellationRequested) break;
+            string nameLower = it.Name.ToLowerInvariant();
+            string parentLower = it.Path.ToLowerInvariant();
+            bool noise = PathHasNoiseSegment(it.Path) || (it.IsFolder ? NoiseDirs.Contains(it.Name) : IsNoisyFileName(it.Name));
+            long mod = it.ModifiedUtc > DateTime.UnixEpoch ? new DateTimeOffset(it.ModifiedUtc).ToUnixTimeSeconds() : 0;
+            int rank = q.ScoreMatch(it.Name, nameLower, parentLower, it.IsFolder, noise, it.IsFolder ? 0 : it.Size, mod,
+                UniversalQuery.ComputeLetterMask(nameLower), allowFuzzy: false);
+            if (rank < 0)
+            {
+                // Everything matched it (a word only in the folder path, say) but our scoring did not: keep it, last,
+                // unless a size or date filter, which Everything was not told about, rules it out.
+                if (q.HasPostFilters) continue;
+                rank = 1_000_000;
+            }
+            hits.Add(new FileHit(BuildFullPath(it.Path, it.Name), it.Name, it.Path, it.IsFolder,
+                it.IsFolder ? 0 : it.Size, it.ModifiedUtc, rank));
+        }
+
+        return hits
+            .OrderBy(h => h.Rank)
+            .ThenByDescending(h => h.ModifiedUtc)
+            .ThenBy(h => h.Name.Length)
+            .Take(maxResults)
+            .ToList();
     }
 
     private static List<SegHit> RunSegmentSearch(

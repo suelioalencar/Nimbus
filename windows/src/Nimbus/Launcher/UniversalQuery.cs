@@ -104,6 +104,51 @@ public sealed class UniversalQuery
 
     private UniversalQuery() { }
 
+    /// <summary>The query can match nothing (contradictory filters, unknown type).</summary>
+    public bool IsImpossible => _impossible;
+
+    /// <summary>Size or date filters, which <see cref="ToEverythingSearch"/> leaves to <see cref="ScoreMatch"/>.</summary>
+    public bool HasPostFilters => _hasSizeFilter || _hasDateFilter;
+
+    /// <summary>
+    /// The same search in Everything's syntax: words and path pieces (AND), "!" for the excluded ones, ext: for extensions and
+    /// types, folder:/file:. Size and date filters are not sent: the results are checked with <see cref="ScoreMatch"/> afterwards.
+    /// </summary>
+    public string ToEverythingSearch()
+    {
+        var parts = new List<string>();
+        static string Quote(string s) => s.Contains(' ') ? "\"" + s.Replace("\"", "") + "\"" : s;
+
+        foreach (var t in _posTerms) parts.Add(Quote(t));
+        foreach (var t in _negTerms) parts.Add("!" + Quote(t));
+        foreach (var t in _pathTerms) parts.Add(Quote(t));
+        foreach (var t in _negPathTerms) parts.Add("!" + Quote(t));
+        foreach (var t in _inPaths) parts.Add(Quote(t.TrimEnd('\\') + "\\"));
+        foreach (var t in _negInPaths) parts.Add("!" + Quote(t.TrimEnd('\\') + "\\"));
+
+        var exts = new HashSet<string>(_includeExts, StringComparer.Ordinal);
+        foreach (var kind in _typeFilters)
+        {
+            var set = kind switch
+            {
+                FileTypeKind.Image => ImageExts,
+                FileTypeKind.Video => VideoExts,
+                FileTypeKind.Audio => AudioExts,
+                FileTypeKind.Document => DocumentExts,
+                FileTypeKind.Archive => ArchiveExts,
+                FileTypeKind.Code => CodeExts,
+                FileTypeKind.App => AppExts,
+                _ => null
+            };
+            if (set != null) exts.UnionWith(set.Select(e => e.TrimStart('.')));
+        }
+        if (exts.Count > 0) parts.Add("ext:" + string.Join(";", exts));
+        if (_excludeExts.Count > 0) parts.Add("!ext:" + string.Join(";", _excludeExts));
+        if (_requireDir) parts.Add("folder:");
+        if (_requireFile) parts.Add("file:");
+        return string.Join(" ", parts);
+    }
+
     public static UniversalQuery Parse(string raw)
     {
         var q = new UniversalQuery();
