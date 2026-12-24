@@ -1,5 +1,4 @@
 ﻿using System.ComponentModel;
-using System.Data;
 using System.Data.OleDb;
 using System.Globalization;
 using System.IO;
@@ -158,13 +157,13 @@ public static class SearchProviders
         if (query.Length == 0) return results;
 
         // Calculator
-        var calc = TryCalculate(query);
-        if (calc != null)
+        // Where "." is the decimal mark, "1,500" is one thousand five hundred; elsewhere it is one and a half.
+        var culture = CultureInfo.CurrentCulture;
+        if (Calculator.TryEvaluate(query, culture.NumberFormat.NumberDecimalSeparator == ".", culture, out string value, out string read))
         {
-            string value = calc;
             results.Add(new SearchResult
             {
-                Title = "= " + value, Subtitle = query + "   (Enter to copy)", Category = "Calculator", Glyph = "", Score = 200,
+                Title = "= " + value, Subtitle = read + "   (Enter to copy)", Category = "Calculator", Glyph = "", Score = 200,
                 Execute = () => Clipboard.SetText(value),
             });
         }
@@ -256,34 +255,6 @@ public static class SearchProviders
             Execute = () => Launch.Open("https://www.bing.com/search?q=" + Uri.EscapeDataString(q)),
         });
         return top;
-    }
-
-    private static readonly Regex MathChars = new(@"^[\d\s\.\,\+\-\*/\(\)%\^x×÷]+$", RegexOptions.Compiled);
-
-    public static string TryCalculate(string q)
-    {
-        if (!MathChars.IsMatch(q) || !q.Any(c => "+-*/%^x×÷".Contains(c)) || !q.Any(char.IsDigit)) return null;
-        string expr = q.Replace('×', '*').Replace('x', '*').Replace('÷', '/').Replace(",", "");
-        try
-        {
-            expr = ExpandPower(expr);
-            var result = new DataTable().Compute(expr, null);
-            if (result == null || result is DBNull) return null;
-            double d = Convert.ToDouble(result, CultureInfo.InvariantCulture);
-            if (double.IsNaN(d) || double.IsInfinity(d)) return null;
-            return Math.Round(d, 10).ToString("#,0.##########", CultureInfo.CurrentCulture);
-        }
-        catch { return null; }
-    }
-
-    /// <summary>DataTable.Compute has no '^'; evaluate simple "a^b" pairs up front.</summary>
-    private static string ExpandPower(string expr)
-    {
-        var rx = new Regex(@"(\d+(?:\.\d+)?)\s*\^\s*(\d+(?:\.\d+)?)");
-        while (rx.IsMatch(expr))
-            expr = rx.Replace(expr, m => Math.Pow(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
-                double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)).ToString(CultureInfo.InvariantCulture), 1);
-        return expr;
     }
 
     /// <summary>Queries the fast in-memory universal file index (with direct path resolution).</summary>

@@ -24,7 +24,7 @@ public sealed class UniversalFileIndex
 
         private const int FreshCap = 20_000;
     private const int CacheFreshHours = 6;
-    private static readonly byte[] CacheMagic = "PUIDX03"u8.ToArray();
+    private static readonly byte[] CacheMagic = "PUIDX04"u8.ToArray();
 
     private static readonly string CacheFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -864,14 +864,14 @@ public sealed class UniversalFileIndex
             if (!isNoise)
                 isNoise = PathHasNoiseSegment(parent);
 
-            string nameLower = name.ToLowerInvariant();
+            string nameLower = TextFold.Fold(name);
             _fresh[fullPath] = new FreshEntry
             {
                 FullPath = fullPath,
                 Name = name,
                 NameLower = nameLower,
                 ParentDir = parent,
-                ParentLower = parent.ToLowerInvariant(),
+                ParentLower = TextFold.Fold(parent),
                 IsDir = isDir,
                 IsNoise = isNoise,
                 Mask = UniversalQuery.ComputeLetterMask(nameLower),

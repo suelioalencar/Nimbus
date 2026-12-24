@@ -5,7 +5,7 @@ namespace Nimbus.Launcher;
 /// <summary>
 /// Pure-C# query parser, bloom pre-filter, and scorer for universal file search.
 /// Supports Portuguese and English filters, wildcards, negations, quoted phrases,
-/// path matching, and prime-files style rank tiers.
+/// path matching, and prime-files style rank tiers. Case and Latin accents are ignored (see <see cref="TextFold"/>).
 /// </summary>
 public sealed class UniversalQuery
 {
@@ -190,14 +190,14 @@ public sealed class UniversalQuery
 
             if (body.Contains('\\') || body.Contains('/'))
             {
-                string norm = body.Replace('/', '\\').ToLowerInvariant();
+                string norm = TextFold.Fold(body.Replace('/', '\\'));
                 if (neg) q._negPathTerms.Add(norm);
                 else q._pathTerms.Add(norm);
                 q.HasFilters = true;
                 continue;
             }
 
-            string lower = body.ToLowerInvariant();
+            string lower = TextFold.Fold(body);
             if (neg)
             {
                 q._negTerms.Add(lower);
@@ -264,10 +264,11 @@ public sealed class UniversalQuery
         long modifiedUnixSeconds,
         uint nameMask,
         bool allowFuzzy) =>
-        ScoreMatch(name.AsSpan(), nameLower.AsSpan(), parentLower.AsSpan(), isDir, isNoise, sizeBytes, modifiedUnixSeconds, nameMask, allowFuzzy);
+        ScoreMatch(name.AsSpan(), TextFold.Fold(nameLower).AsSpan(), TextFold.Fold(parentLower).AsSpan(), isDir, isNoise, sizeBytes, modifiedUnixSeconds, nameMask, allowFuzzy);
 
-    /// <summary>Same scoring as the string overload, on spans (no allocation). <paramref name="parentLower"/> may be empty
-    /// when <see cref="NeedsParent"/> is false.</summary>
+    /// <summary>Same scoring as the string overload, on spans (no allocation). <paramref name="nameLower"/> and
+    /// <paramref name="parentLower"/> must already be folded with <see cref="TextFold"/>; the latter may be empty when
+    /// <see cref="NeedsParent"/> is false.</summary>
     public int ScoreMatch(
         ReadOnlySpan<char> name,
         ReadOnlySpan<char> nameLower,
@@ -416,7 +417,7 @@ public sealed class UniversalQuery
     {
         uint mask = 0;
         for (int i = 0; i < text.Length; i++)
-            mask |= CharBit(text[i]);
+            if (!TextFold.IsCombiningMark(text[i])) mask |= CharBit(TextFold.Char(text[i]));
         return mask;
     }
 
@@ -519,7 +520,7 @@ public sealed class UniversalQuery
             if (prev is ' ' or '-' or '_' or '.' or '(' or '[' or '{' or '+' or ',' or ';')
                 return true;
 
-            if (idx < name.Length && char.IsLower(name[idx - 1]) && char.IsUpper(name[idx]))
+            if (name.Length == nameLower.Length && char.IsLower(name[idx - 1]) && char.IsUpper(name[idx]))
                 return true;
 
             start = idx + 1;
@@ -615,7 +616,7 @@ public sealed class UniversalQuery
                 if (string.IsNullOrWhiteSpace(val)) return true;
                 foreach (var part in val.Split([',', ';', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
-                    string ext = part.TrimStart('.').ToLowerInvariant();
+                    string ext = TextFold.Fold(part.TrimStart('.'));
                     if (ext.Length == 0) continue;
                     if (neg) _excludeExts.Add(ext);
                     else _includeExts.Add(ext);
@@ -666,7 +667,7 @@ public sealed class UniversalQuery
                 if (neg) _requireFile = true; else _requireDir = true;
                 if (!string.IsNullOrWhiteSpace(val))
                 {
-                    string lower = val.ToLowerInvariant();
+                    string lower = TextFold.Fold(val);
                     if (neg) _negTerms.Add(lower);
                     else
                     {
@@ -681,7 +682,7 @@ public sealed class UniversalQuery
                 if (neg) _requireDir = true; else _requireFile = true;
                 if (!string.IsNullOrWhiteSpace(val))
                 {
-                    string lower = val.ToLowerInvariant();
+                    string lower = TextFold.Fold(val);
                     if (neg) _negTerms.Add(lower);
                     else
                     {
@@ -713,7 +714,7 @@ public sealed class UniversalQuery
             case "path":
                 if (!string.IsNullOrWhiteSpace(val))
                 {
-                    string norm = val.Replace('/', '\\').ToLowerInvariant();
+                    string norm = TextFold.Fold(val.Replace('/', '\\'));
                     if (neg) _negInPaths.Add(norm);
                     else _inPaths.Add(norm);
                 }

@@ -13,6 +13,10 @@ All notable changes to PearUI are listed here. The format follows [Keep a Change
 - PearUI's own clipboard history (menu bar button, popup and its settings): SnowAir does this better.
 - The OpenPixel colour picker (`Win` + `Shift` + `C`).
 
+### Fixed
+- **The search box calculator read "2,5*2" as 25*2.** A comma is the decimal mark now (or the thousands mark, where the Windows region writes numbers that way), large products and percentages work, and the result shows how the expression was read.
+- **File search ignores accents:** "relatorio" finds "Relatório.pdf", and the other way round. Nimbus's own file index is rebuilt once.
+
 ## [1.7.4] - 2026-12-24
 
 ### Added

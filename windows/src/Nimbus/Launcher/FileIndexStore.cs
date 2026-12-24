@@ -11,7 +11,7 @@ namespace Nimbus.Launcher;
 //  - Names     : every file/folder name lives once, in its original case, in a pooled array. Names that are all Latin-1 (and at
 //                most 255 chars) go to a byte pool (1 byte per char), the rest to a char pool. Each name is stored as
 //                [length][chars...], and an entry only keeps a 32-bit reference (bit 31 = char pool, chunk number + offset).
-//                There is no lowercase copy: it is made on the fly, only for entries that pass the letter-mask prefilter.
+//                There is no lowercase, accent-free copy: it is made on the fly, only for entries that pass the letter-mask prefilter.
 //  - Folders   : (parent folder, name reference) records; the full path is rebuilt on demand (for a result, or for a query
 //                that looks at the path) and cached per worker, since the entries of one folder are contiguous.
 // Builders hand their chunk arrays to the segment they publish (shared, with a count), so a snapshot costs a handful of
@@ -580,8 +580,7 @@ internal sealed class SegmentScanner
 
             ReadOnlySpan<char> name = seg.GetName(e.NameRef, _narrowBuf);
             if (_lower.Length < name.Length) _lower = new char[name.Length];
-            name.ToLowerInvariant(_lower);
-            ReadOnlySpan<char> nameLower = _lower.AsSpan(0, name.Length);
+            ReadOnlySpan<char> nameLower = _lower.AsSpan(0, TextFold.Fold(name, _lower));
 
             ReadOnlySpan<char> parentLower = needParent ? ParentLower(seg, e.DirIdx) : default;
             int rank = q.ScoreMatch(name, nameLower, parentLower, e.IsDir, e.IsNoise, e.SizeBytes, e.ModifiedUnix, e.Mask, allowFuzzy);
@@ -635,8 +634,7 @@ internal sealed class SegmentScanner
             if (_dirLower.Length < need) Array.Resize(ref _dirLower, Math.Max(need, _dirLower.Length * 2));
             if (pos > 0 && _dirLower[pos - 1] != '\\') _dirLower[pos++] = '\\';
             var nm = seg.GetName(nameRef, _dirNameBuf);
-            nm.ToLowerInvariant(_dirLower.AsSpan(pos));
-            pos += nm.Length;
+            pos += TextFold.Fold(nm, _dirLower.AsSpan(pos));
             _cIdx[k] = _chain[k];
             _cEnd[k] = pos;
         }
