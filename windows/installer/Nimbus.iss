@@ -1,4 +1,4 @@
-﻿; Nimbus installer (Inno Setup 6). Built by installer\build-installer.ps1 / the GitHub release workflow.
+﻿; Nimbus installer (Inno Setup 6). Built by windows\installer\build-installer.ps1 / the GitHub release workflow.
 ;   ISCC.exe /DAppVersion=1.0.0 /DSourceDir=..\dist\publish Nimbus.iss
 
 #ifndef AppVersion

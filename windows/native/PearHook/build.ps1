@@ -1,10 +1,10 @@
-# Builds PearHook64.dll (the part of PearUI's window buttons that runs inside other apps) into native\PearHook\out.
+# Builds PearHook64.dll (the part of PearUI's window buttons that runs inside other apps) into windows\native\PearHook\out.
 #
 # Needs the Visual Studio Build Tools with the "Desktop development with C++" workload:
 #   winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 # The GitHub release workflow (windows-latest) already has them.
 #
-#   powershell -ExecutionPolicy Bypass -File native\PearHook\build.ps1 [-OutDir path]
+#   powershell -ExecutionPolicy Bypass -File windows\native\PearHook\build.ps1 [-OutDir path]
 #
 # The DLL is built without the C runtime (/NODEFAULTLIB): a small, plain DLL that only uses Windows' own libraries.
 

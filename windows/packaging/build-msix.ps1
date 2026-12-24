@@ -2,7 +2,7 @@
 #
 # Needs: .NET 10 SDK, the Windows 10/11 SDK (makeappx.exe, signtool.exe) and the Visual Studio C++ build tools for the native hook.
 #
-#   powershell -ExecutionPolicy Bypass -File packaging\build-msix.ps1 `
+#   powershell -ExecutionPolicy Bypass -File windows\packaging\build-msix.ps1 `
 #       -IdentityName "12345Publisher.Nimbus" -Publisher "CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" -PublisherDisplayName "Guru Swarupa"
 #
 # Take the three identity values from Partner Center (the product's "Product identity" page). The package is left UNSIGNED: upload it to

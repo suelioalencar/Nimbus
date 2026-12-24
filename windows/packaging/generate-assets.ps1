@@ -1,5 +1,5 @@
 # Regenerates the MSIX tile and logo images in packaging\Assets from ..\docs\icon.png.
-#   powershell -ExecutionPolicy Bypass -File packaging\generate-assets.ps1
+#   powershell -ExecutionPolicy Bypass -File windows\packaging\generate-assets.ps1
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)

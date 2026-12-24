@@ -31,7 +31,7 @@ jobs:
 
       - name: Run unit tests
         shell: pwsh
-        run: dotnet test tests/Nimbus.Tests/Nimbus.Tests.csproj -c Release --nologo
+        run: dotnet test windows/tests/Nimbus.Tests/Nimbus.Tests.csproj -c Release --nologo
 
       - name: Install Inno Setup
         shell: pwsh
@@ -156,7 +156,7 @@ jobs:
         if: github.ref_type == 'tag'
         shell: pwsh
         run: |
-          $files = Get-ChildItem dist-signed/PearUI-Setup-*.exe, windows/dist/PearUI-*.msix
+          $files = Get-ChildItem dist-signed/Nimbus-Setup-*.exe, windows/dist/Nimbus-Setup-*.exe, windows/dist/Nimbus-Portable-*.zip, windows/dist/Nimbus-*.msix -ErrorAction SilentlyContinue
           $sums = $files | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
           Set-Content -Path SHA256SUMS.txt -Value $sums -Encoding ascii
           $notes = "`n`n**SHA-256**`n`n" + '```' + "`n" + ($sums -join "`n") + "`n" + '```'
@@ -168,7 +168,6 @@ jobs:
         with:
           files: |
             dist-signed/Nimbus-Setup-*.exe
-            windows/dist/Nimbus-*.msix
             SHA256SUMS.txt
             windows/dist/Nimbus-Setup-*.exe
             windows/dist/Nimbus-Portable-*.zip

@@ -270,7 +270,8 @@
                             <TextBlock Style="{StaticResource Hint}"
                                        Text="Keeps the app you're using in the center. Other recent apps are tucked into a strip of live thumbnails on the left; click one to switch. Primary display only."/>
                             <CheckBox x:Name="StageStripOnlyAtEdge" Content="Show the strip only when the pointer is at the left edge" Margin="22,4,0,0"/>
-                            <CheckBox x:Name="StageKeepWindows" Content="Keep other windows open when I switch apps (don't minimize them)" Margin="22,4,0,0"/>
+                            <!-- Nimbus never minimizes the other windows, so PearUI's option for it has nothing to switch. -->
+                            <CheckBox x:Name="StageKeepWindows" Content="Keep other windows open when I switch apps (don't minimize them)" Margin="22,4,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
 

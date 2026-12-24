@@ -2,7 +2,7 @@
 #
 # Needs: .NET 10 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup). The GitHub release workflow runs this.
 #
-#   powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1 [-Version 1.0.0]
+#   powershell -ExecutionPolicy Bypass -File windows\installer\build-installer.ps1 [-Version 1.0.0]
 #
 # With no -Version, the newest git tag (v1.2.0 -> 1.2.0) is used, so the installer, the app's About page and the
 # GitHub release always carry the same number.

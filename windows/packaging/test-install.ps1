@@ -1,7 +1,7 @@
 # Builds a test-signed Nimbus MSIX and installs it on THIS PC, to try the Store build before submitting. Run it from an ELEVATED
 # PowerShell (the test certificate has to be trusted for the whole machine). Undo with:  -Remove
 #
-#   powershell -ExecutionPolicy Bypass -File packaging\test-install.ps1 [-SkipNative] [-Remove]
+#   powershell -ExecutionPolicy Bypass -File windows\packaging\test-install.ps1 [-SkipNative] [-Remove]
 #
 # The installer build of Nimbus and this one share their settings folder name but not the files, so stop one before starting the other.
 

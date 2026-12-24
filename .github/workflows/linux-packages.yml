@@ -9,7 +9,7 @@ name: Linux packages
 # (Run manually from the Actions tab to just build the packages and download them.)
 on:
   push:
-    tags: ['v*', 'linux-v*']
+    tags: ['linux-v*']   # Nimbus is Windows only: its own v* tags must not publish PearUI's Linux packages
   workflow_dispatch:
     inputs:
       version:

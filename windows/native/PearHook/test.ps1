@@ -1,7 +1,7 @@
-# Builds and runs the PearHook tests (native\PearHook\tests) into native\PearHook\out\tests.
+# Builds and runs the PearHook tests (native\PearHook\tests) into windows\native\PearHook\out\tests.
 # Needs the same Visual Studio C++ Build Tools as build.ps1.
 #
-#   powershell -ExecutionPolicy Bypass -File native\PearHook\test.ps1
+#   powershell -ExecutionPolicy Bypass -File windows\native\PearHook\test.ps1
 
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
